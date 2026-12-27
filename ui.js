@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id), E = Engine, A = Art, INK = A.INK, W
 const cv = $('game'), out = cv.getContext('2d'), buf = document.createElement('canvas'); buf.width = W; buf.height = H; const c = buf.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
-const VER = 'v0.3.0';
+const VER = 'v0.3.1';
 const WHY = { smoke: '연기', cat: '고양이', wind: '찬 바람' };
 
 /* ---------- 저장 (이 기기) ---------- */
@@ -60,7 +60,7 @@ function btn(id, x, y, w, h, s, fn, o = {}) { const f = o.off ? '#c8c0c0' : o.f 
 /* ---------- 상태 ---------- */
 const G = { scr: 'home', t: 0, msg: '', msgT: 0, pause: false, count: 0, tab: 'look', page: 0, code: '', lb: '' };
 let B = null, D = null; // B = 내 가게, D = 대결 정보
-let fx = [], pops = {};
+let fx = [], pops = {}, taps = {}; // taps = 방금 누른 틀과, 안 되면 그 까닭
 function say(t, s = 2) { G.msg = t; G.msgT = s; $('live').textContent = t; }
 function show(s) { G.scr = s; focus = ''; keys(); }
 
@@ -115,15 +115,16 @@ $('ask').onclick = e => { if (e.target === $('ask')) $('ask').hidden = true; };
 
 /* ---------- 가게 (판) ---------- */
 function begin(mode, x = {}) {
-  const duel = mode !== 'day'; fx = []; pops = {}; G.msgT = 0; G.pause = false; G.count = duel ? 3.4 : 0; G.cn = 9; G.rv = null; G.endT = 0;
+  const duel = mode !== 'day'; fx = []; pops = {}; taps = {}; G.msgT = 0; G.pause = false; G.count = duel ? 3.4 : 0; G.cn = 9; G.rv = null; G.endT = 0;
   B = new E.Board(duel ? E.duelOpts(x.seed) : E.dayOpts(S.day, S.up, S.rep, 1 + Math.floor(Math.random() * 2e9), art()), onEvent);
   D = duel ? { mode, gid: x.gid || '', lvl: x.lvl, seen: {}, atk: null, n: 0, got: {}, wait: 0, pt: 0, bw: 1, rank: null } : null;
   if (mode === 'bot') { D.bot = new E.Board(E.duelOpts(x.seed)); D.look = A.randomLook(x.seed); }
   G.goal = E.goalOf(S.day); G.last = performance.now(); show('play');
 }
+const HOLD = { fill: '속 먼저!', wait: '아직!', full: '꽉 참!' }; // 틀 위에 바로 보여 주는 까닭
 const NO = { fill: '아래 자판에서 속을 골라요', wait: '아직 안 익었어요', full: '진열대가 꽉 찼어요', batter: '먼저 빈 틀을 눌러 반죽을 부어요', bag: '봉투에는 4개까지 담아요', emptybag: '붕어빵을 눌러 봉투에 담아요' };
 function onEvent(k, d) {
-  if (k === 'no') { say(NO[d.why], 1.6); sfx('no'); return; } sfx(k);
+  if (k === 'no') { if (d.i !== undefined && HOLD[d.why]) taps[d.i] = { t: .9, why: d.why }; say(NO[d.why], 1.6); sfx('no'); return; } sfx(k);
   if (k === 'sold') { if (!S.fed) { S.fed = 1; save(); } fx.push({ x: 40 + d.i * 80, y: 74, s: '+' + won(d.pay), t: 1.1, c: '#ffe040' }); if (d.up > 0) fx.push({ x: 40 + d.i * 80, y: 88, s: '평판 UP', t: 1.1, c: '#90f0b0' }); if (B.combo > 2) say(`${B.combo}명 연속 성공!`, 1.4); }
   if (k === 'wrong') { pops[d.i] = .5; say('주문이랑 달라요! 봉투에서 눌러서 빼요', 2.2); }
   if (k === 'angry') { fx.push({ x: 40 + d.i * 80, y: 84, s: '평판 DOWN', t: 1.1, c: '#ff9080' }); }
@@ -132,7 +133,7 @@ function onEvent(k, d) {
   if (k === 'over') { G.endT = .8; if (D && D.mode === 'net') pub(); }
 }
 const TIP = { pour: '빈 틀을 눌러 반죽을 부어요', fill: '손님이 원하는 속을 자판에서 골라요', flip: '노릇해요! 눌러서 뒤집어요', take: '다 익었어요! 눌러서 꺼내요', bag: '붕어빵을 눌러 봉투에 담아요', give: '손님을 눌러서 건네줘요', unbag: '잘못 담은 것은 봉투에서 눌러서 빼요', trash: '탄 것은 눌러서 버려요' };
-function press(a, v) { if (G.scr !== 'play' || G.pause || G.count > 0 || !B || B.over) return; if (a === 'mold') B.tapMold(v); else if (a === 'fill') B.tapFill(v); else if (a === 'tray') B.tapTray(v); else if (a === 'bag') B.tapBag(v); else if (a === 'guest') B.tapGuest(v); }
+function press(a, v) { if (G.scr !== 'play' || G.pause || G.count > 0 || !B || B.over) return; if (a === 'mold') { taps[v] = { t: .16 }; B.tapMold(v); } else if (a === 'fill') B.tapFill(v); else if (a === 'tray') B.tapTray(v); else if (a === 'bag') B.tapBag(v); else if (a === 'guest') B.tapGuest(v); }
 
 // 첫 손님에게 줄 때만 보이는 화살표. 도트로 찍고, 깜빡이지 않고 천천히 나아간다.
 function arrow(x0, y0, x1, y1, s, lx, ly) {
@@ -182,12 +183,16 @@ function play() {
   box(0, 172, W, 116, '#4a4048'); const m = b.molds.length, mc = m > 6 ? 4 : 3, mw = Math.floor(238 / mc), fw = mc * mw - 2; box(2, 174, fw, 112, '#f07818'); box(2, 229, fw, 2, '#ffc040');
   for (let i = m; i < mc * 2; i++) { const x = 2 + i % mc * mw, y = 174 + (i / mc | 0) * 57; box(x, y, mw - 2, 55, '#3a343e'); box(x + 1, y + 1, mw - 4, 53, '#4a4048'); text('빈자리', x + mw / 2 - 1, y + 20, '#8c8290', 1); }
   b.molds.forEach((q, i) => {
-    const x = 2 + i % mc * mw, y = 174 + (i / mc | 0) * 57, w = mw - 2, st = b.stage(q), gold = st === 'gold'; box(x, y, w, 55, '#3a343e'); box(x + 1, y + 1, w - 2, 53, '#565059'); box(x + 1, y + 1, w - 2, 1, '#7c7480'); if (gold) { box(x + 1, y + 1, w - 2, 53, '#ffd050'); box(x + 3, y + 3, w - 6, 49, '#6c5648'); }
+    const tp = taps[i]; if (tp && (tp.t -= 1 / 60) <= 0) delete taps[i];
+    const x = 2 + i % mc * mw + (tp && tp.why && tp.t > .65 && !calm ? ((G.t * 30 | 0) % 2 ? 1 : -1) : 0), y = 174 + (i / mc | 0) * 57, w = mw - 2, st = b.stage(q), gold = st === 'gold'; box(x, y, w, 55, '#3a343e'); box(x + 1, y + 1, w - 2, 53, '#565059'); box(x + 1, y + 1, w - 2, 1, '#7c7480'); if (gold) { box(x + 1, y + 1, w - 2, 53, '#ffd050'); box(x + 3, y + 3, w - 6, 49, '#6c5648'); }
     const kind = { empty: 'hole', batter: 'batter', cook: q.h > E.COOK.T * .55 ? 'raw' : 'batter' }[st] || st, fxx = x + Math.round(w / 2) - 28, fy = y + 9; img(A.fish(kind), fxx, fy, q.side === 2);
     // 속은 반죽 위에 얹혀 있다가, 노릇해지면 구석의 표시로 옮겨 붕어빵 모양이 다 보인다
     if (q.f && st !== 'burnt') { if (st === 'cook' && q.side === 1) img(A.icon(q.f), fxx + 19, fy + 12); else { const bx = q.side === 2 ? x + 3 : x + w - 19; box(bx, y + 28, 16, 16, INK); box(bx + 1, y + 29, 14, 14, '#fff6e0'); img(A.icon(q.f), bx + 1, y + 29); } }
     if (q.s === 'cook' && st !== 'burnt') { const gw = Math.min(w - 8, 70), gx = x + Math.round((w - gw) / 2), T = E.COOK.T + E.COOK.GOLD + E.COOK.DARK, a = Math.round(gw * E.COOK.T / T), z = Math.round(gw * E.COOK.GOLD / T); box(gx - 1, y + 46, gw + 2, 6, INK); box(gx, y + 47, a, 4, '#f0e4c0'); box(gx + a, y + 47, z, 4, '#ffb020'); box(gx + a + z, y + 47, gw - a - z, 4, '#8c4818'); const p = gx + Math.round(gw * Math.min(1, q.h / T)); box(p - 2, y + 44, 4, 10, INK); box(p - 1, y + 45, 2, 8, '#ffffff'); }
-    const s = gold ? (q.side === 1 ? '뒤집기' : '꺼내기') : { dark: '빨리!', burnt: '탔어요', batter: '속은?' }[st]; if (s) text(s, x + w / 2, y + 2, gold ? '#ffe040' : '#ffffff', 1, { line: INK });
+    const s = gold ? (q.side === 1 ? '뒤집기' : '꺼내기') : { dark: '빨리!', burnt: '탔어요', batter: '속 고르기', cook: `익는 중 ${Math.ceil((E.COOK.T - q.h) / b.o.speed)}` }[st];
+    if (tp) { c.lineWidth = 2; c.strokeStyle = '#ffffff'; c.strokeRect(x + 2, y + 2, w - 4, 51); }
+    if (tp && tp.why) { const hw = Math.min(w - 2, Math.ceil(wide(HOLD[tp.why])) + 8), hx = x + ((w - hw) >> 1); box(hx, y + 17, hw, 19, INK); box(hx + 1, y + 18, hw - 2, 17, '#ffffff'); text(HOLD[tp.why], x + w / 2, y + 20, '#c03018', 1); }
+    if (s) text(s, x + w / 2, y + 2, gold ? '#ffe040' : st === 'cook' ? '#d8d0dc' : '#ffffff', 1, { line: INK });
     if (st === 'burnt' && !calm) for (let k = 0; k < 3; k++) box(x + w / 2 - 8 + k * 8, y + 16 - ((G.t * 12 + k * 5) % 12 | 0), 3, 3, '#908490');
     if (tip && tip.a === 'mold' && tip.i === i) mark(x, y, w, 55); zone('mold' + i, x, y, mw, 57, () => press('mold', i));
   });
@@ -289,11 +294,18 @@ function keys() {
   else if (s === 'code') { for (const d of '1234567890') add('d' + d, d); add('dx', '지움', 'soft'); }
   else { add('L', '첫 화면', 'soft'); add('OK', '확인', 'soft ok'); add('<', '▲', 'soft'); add('>', '▼', 'soft'); }
 }
-function rkey() { const b = document.querySelector('[data-k=R]'); if (!b || !B) return; const h = D && B.charge >= 3, t = D ? (h ? `방해! ${WHY[['smoke', 'cat', 'wind'][B.attacks % 3]]}` : `방해 ${B.charge}/3`) : `${B.combo}명 연속`; if (b.textContent !== t) b.textContent = t; b.classList.toggle('hot', !!h); }
+function rkey() { const need = !!B && G.scr === 'play' && !B.over && B.molds.some(m => m.s === 'batter'); if ($('keys').classList.contains('need') !== need) $('keys').classList.toggle('need', need);
+  const b = document.querySelector('[data-k=R]'); if (!b || !B) return; const h = D && B.charge >= 3, t = D ? (h ? `방해! ${WHY[['smoke', 'cat', 'wind'][B.attacks % 3]]}` : `방해 ${B.charge}/3`) : `${B.combo}명 연속`; if (b.textContent !== t) b.textContent = t; b.classList.toggle('hot', !!h); }
 function hitKey(k) { initAudio(); if (k[0] === 'f') press('fill', E.KEYS[+k[1]]); else if (k[0] === 'd') digit(k[1]); else if (KEYS[k]) KEYS[k](); }
 $('keys').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); hitKey(b.dataset.k); } });
 $('keys').addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail === 0) hitKey(b.dataset.k); });
 // 화면을 직접 눌러도 된다. 여러 손가락도 됨.
+// 마우스로 할 때, 지금 누를 수 있는 곳 위에서만 손 모양이 된다
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height, z = Z.findLast(z => !z.off && x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h);
+  let on = !!z; if (z && G.scr === 'play' && B) { const m = /^(mold|tray|guest|bag)(\d*)$/.exec(z.id), k = m && +m[2]; if (m) on = m[1] === 'mold' ? !['batter', 'cook'].includes(B.stage(B.molds[k])) : m[1] === 'tray' ? !!B.tray[k] : m[1] === 'bag' ? !!B.bag.length : !!B.guests[k] && !B.guests[k].out; }
+  cv.style.cursor = on ? 'pointer' : 'default';
+});
 cv.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); focus = ''; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height; for (let i = Z.length - 1; i >= 0; i--) { const z = Z[i]; if (!z.off && x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) { if (G.scr !== 'play') sfx('key'); z.fn(); break; } } });
 addEventListener('pointerup', initAudio);
 addEventListener('keydown', e => { if (!$('ask').hidden || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key; if (G.scr === 'code' && /^\d$/.test(k)) digit(k); else if (G.scr === 'code' && k === 'Backspace') digit('x'); else if (G.scr === 'play' && /^[1-4]$/.test(k)) hitKey('f' + (k - 1)); else if (k === 'ArrowRight' || k === 'ArrowDown') move(1); else if (k === 'ArrowLeft' || k === 'ArrowUp') move(-1); else if ((k === 'Enter' || k === ' ') && document.activeElement.tagName !== 'BUTTON') { initAudio(); ok(); } else if (k === 'Escape') menuKey(); else return; e.preventDefault(); });
