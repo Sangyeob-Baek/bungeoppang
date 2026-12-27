@@ -6,11 +6,11 @@ const $ = id => document.getElementById(id), E = Engine, A = Art, INK = A.INK, W
 const cv = $('game'), out = cv.getContext('2d'), buf = document.createElement('canvas'); buf.width = W; buf.height = H; const c = buf.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
-const VER = 'v0.3.1';
+const VER = 'v0.4.0';
 const WHY = { smoke: '연기', cat: '고양이', wind: '찬 바람' };
 
 /* ---------- 저장 (이 기기) ---------- */
-const S = { day: 1, money: 0, rep: 3, up: {}, look: A.LOOK0, truck: A.TRUCK0, sign: '붕어빵', name: '', own: [], snd: 2, fed: 0, v: 2 };
+const S = { day: 1, money: 0, rep: 3, up: {}, look: A.LOOK0, truck: A.TRUCK0, sign: '붕어빵', name: '', own: [], snd: 2, fed: 0, help: 0, v: 2 };
 function take(v) {
   if (!v || typeof v !== 'object') return;
   for (const k of ['day', 'money', 'rep']) if (Number.isFinite(v[k]) && v[k] >= 0) S[k] = v[k];
@@ -19,7 +19,7 @@ function take(v) {
   if (v.v !== 2 && S.up.mold) S.up.mold++; // 틀이 4칸에서 시작하던 때의 저장
   S.look = A.look(v.look); S.truck = A.truck(v.truck);
   if (typeof v.sign === 'string' && v.sign) S.sign = v.sign.slice(0, 6); if (typeof v.name === 'string') S.name = v.name.slice(0, 6);
-  if (Array.isArray(v.own)) S.own = v.own.filter(x => typeof x === 'string'); if ([0, 1, 2].includes(v.snd)) S.snd = v.snd; if (v.fed) S.fed = 1;
+  if (Array.isArray(v.own)) S.own = v.own.filter(x => typeof x === 'string'); if ([0, 1, 2].includes(v.snd)) S.snd = v.snd; if (v.fed) S.fed = 1; if (E.HELPERS[v.help]) S.help = v.help;
 }
 const save = () => { try { localStorage.setItem('bung-save', JSON.stringify(S)); } catch (e) {} };
 try { take(JSON.parse(localStorage.getItem('bung-save'))); } catch (e) {}
@@ -76,14 +76,14 @@ function home() {
   btn('day', 12, 192, 216, 30, `장사하기 ${S.day}일째`, () => begin('day'), { f: '#e04830', c: '#ffffff' });
   btn('duel', 12, 226, 106, 26, '대결하기', () => { G.lb = ''; show('lobby'); }, { f: '#f8b830' }); btn('how', 122, 226, 106, 26, '하는 법', () => { G.page = 0; show('how'); });
   btn('look', 12, 256, 106, 26, '캐릭터 꾸미기', () => { G.tab = 'look'; dressIn(); }); btn('truck', 122, 256, 106, 26, '트럭 꾸미기', () => { G.tab = 'truck'; dressIn(); });
-  text(VER, 120, 307, '#5c7488', 1); btn('snd', 12, 286, 216, 20, ['소리 끔', '효과음만', '소리와 음악'][S.snd], () => { S.snd = (S.snd + 1) % 3; save(); }); text(`예술 ${art()}`, 96, 2, '#ffffff');
+  text(VER, 120, 307, '#5c7488', 1); btn('shop', 12, 286, 106, 20, '가게 키우기', () => show('shop')); btn('snd', 122, 286, 106, 20, ['소리 끔', '효과음만', '소리와 음악'][S.snd], () => { S.snd = (S.snd + 1) % 3; save(); }); text(`예술 ${art()}`, 96, 2, '#ffffff');
 }
 
 /* ---------- 하는 법 ---------- */
-const HOW = [['굽기', ['batter'], '빈 틀을 누르면 반죽이 나와요. 아래 자판에서 팥, 슈크림, 초코, 피자 중 하나를 골라요.'], ['뒤집기', ['gold'], '노릇해지면 눌러서 뒤집고, 또 노릇해지면 눌러서 꺼내요. 늦으면 타요!'], ['주기', ['mini'], '꺼낸 붕어빵을 눌러 봉투에 담고 손님을 눌러요. 말풍선과 똑같이 담아야 해요. 잘못 담으면 봉투에서 눌러서 빼요.'], ['돈', ['gold'], '판 돈에서 재료비, 가스비, 차량 운영비를 내고 남은 돈이 내 돈이에요. 태워서 버려도 재료비는 나가요!'], ['평판', ['guest'], '손님이 만족하면 평판이 올라요. 몰래 온 암행 평가단은 한입 먹고 별점을 줘요. 평판이 높으면 손님이 많이 와요.'], ['예술점수', ['truck'], '번 돈으로 캐릭터와 트럭을 꾸미면 예술점수가 올라요. 예술점수는 평판을 조금 올려 줘요.']];
+const HOW = [['굽기', ['batter'], '빈 틀을 누르면 반죽이 나와요. 아래 자판에서 팥, 슈크림, 초코, 피자 중 하나를 골라요.'], ['뒤집기', ['gold'], '노릇해지면 눌러서 뒤집고, 또 노릇해지면 눌러서 꺼내요. 늦으면 타요!'], ['주기', ['mini'], '꺼낸 붕어빵을 눌러 봉투에 담고 손님을 눌러요. 말풍선과 똑같이 담아야 해요. 잘못 담으면 봉투에서 눌러서 빼요.'], ['돈', ['gold'], '판 돈에서 재료비, 가스비, 차량 운영비를 내고 남은 돈이 내 돈이에요. 태워서 버려도 재료비는 나가요!'], ['알바', ['helper'], '가게 키우기에서 알바를 쓰면 굽고 뒤집고 꺼내 줘요. 담고 주는 것은 직접 해요. 일당은 손님이 없는 날에도 나가요! 초보는 가끔 딴생각을 해요.'], ['평판', ['guest'], '손님이 만족하면 평판이 올라요. 몰래 온 암행 평가단은 한입 먹고 별점을 줘요. 평판이 높으면 손님이 많이 와요.'], ['예술점수', ['truck'], '번 돈으로 캐릭터와 트럭을 꾸미면 예술점수가 올라요. 예술점수는 평판을 조금 올려 줘요.']];
 function how() {
   box(0, 0, W, H, '#3878c8'); const [t, [p], d] = HOW[G.page]; win(8, 8, 224, 272); text(`${t}  ${G.page + 1}/${HOW.length}`, 120, 22, '#c03018', 1);
-  if (p === 'mini') { img(A.mini(true), 70, 84); img(A.icon('cream'), 78, 104); img(A.guest(1009, 'joy'), 125, 60); } else if (p === 'guest') { img(A.guest(1009, 'ok'), 40, 60); img(A.guest(7, 'joy'), 96, 60); img(A.guest(2039, 'ok'), 152, 60); } else if (p === 'truck') truckAt(33, 40, { hat: 7 }, { body: 4, awn: 3, roof: 3, deco: 5, pet: 4 }, '예술'); else { c.drawImage(A.fish(p), 64, 56, 112, 74); if (p === 'batter') E.KEYS.forEach((k, i) => img(A.icon(k), 72 + i * 28, 134)); }
+  if (p === 'helper') [1, 2].forEach((n, i) => c.drawImage(A.helper(n, 'ok'), 40 + i * 88, 64, 66, 72)); else if (p === 'mini') { img(A.mini(true), 70, 84); img(A.icon('cream'), 78, 104); img(A.guest(1009, 'joy'), 125, 60); } else if (p === 'guest') { img(A.guest(1009, 'ok'), 40, 60); img(A.guest(7, 'joy'), 96, 60); img(A.guest(2039, 'ok'), 152, 60); } else if (p === 'truck') truckAt(33, 40, { hat: 7 }, { body: 4, awn: 3, roof: 3, deco: 5, pet: 4 }, '예술'); else { c.drawImage(A.fish(p), 64, 56, 112, 74); if (p === 'batter') E.KEYS.forEach((k, i) => img(A.icon(k), 72 + i * 28, 134)); }
   para(d, 24, 168, 196, INK, 18); btn('next', 122, 286, 110, 28, G.page < HOW.length - 1 ? '다음' : '알겠어요', () => { if (++G.page >= HOW.length) show('home'); }, { f: '#f8b830' }); btn('back', 8, 286, 110, 28, '첫 화면', () => show('home'));
 }
 
@@ -116,7 +116,7 @@ $('ask').onclick = e => { if (e.target === $('ask')) $('ask').hidden = true; };
 /* ---------- 가게 (판) ---------- */
 function begin(mode, x = {}) {
   const duel = mode !== 'day'; fx = []; pops = {}; taps = {}; G.msgT = 0; G.pause = false; G.count = duel ? 3.4 : 0; G.cn = 9; G.rv = null; G.endT = 0;
-  B = new E.Board(duel ? E.duelOpts(x.seed) : E.dayOpts(S.day, S.up, S.rep, 1 + Math.floor(Math.random() * 2e9), art()), onEvent);
+  B = new E.Board(duel ? E.duelOpts(x.seed) : E.dayOpts(S.day, S.up, S.rep, 1 + Math.floor(Math.random() * 2e9), art(), S.help), onEvent);
   D = duel ? { mode, gid: x.gid || '', lvl: x.lvl, seen: {}, atk: null, n: 0, got: {}, wait: 0, pt: 0, bw: 1, rank: null } : null;
   if (mode === 'bot') { D.bot = new E.Board(E.duelOpts(x.seed)); D.look = A.randomLook(x.seed); }
   G.goal = E.goalOf(S.day); G.last = performance.now(); show('play');
@@ -128,12 +128,13 @@ function onEvent(k, d) {
   if (k === 'sold') { if (!S.fed) { S.fed = 1; save(); } fx.push({ x: 40 + d.i * 80, y: 74, s: '+' + won(d.pay), t: 1.1, c: '#ffe040' }); if (d.up > 0) fx.push({ x: 40 + d.i * 80, y: 88, s: '평판 UP', t: 1.1, c: '#90f0b0' }); if (B.combo > 2) say(`${B.combo}명 연속 성공!`, 1.4); }
   if (k === 'wrong') { pops[d.i] = .5; say('주문이랑 달라요! 봉투에서 눌러서 빼요', 2.2); }
   if (k === 'angry') { fx.push({ x: 40 + d.i * 80, y: 84, s: '평판 DOWN', t: 1.1, c: '#ff9080' }); }
+  if (k === 'nap') say('알바가 딴생각 중! 그 틀을 대신 눌러 주세요', 3);
   if (k === 'hit') { say({ smoke: '상대가 연기를 보냈어요!', cat: '고양이가 붕어빵을 물어 가요!', wind: '찬 바람에 불이 꺼졌어요!' }[d.kind], 2.4); if (d.kind === 'cat') fx.push({ cat: 1, t: 2 }); }
   if (k === 'review') { const g = B.guests[d.i]; G.rv = { ...d, look: g ? g.look : 1, t: 4 }; $('live').textContent = `암행 평가단이었어요. 별 ${d.stars}개`; }
   if (k === 'over') { G.endT = .8; if (D && D.mode === 'net') pub(); }
 }
 const TIP = { pour: '빈 틀을 눌러 반죽을 부어요', fill: '손님이 원하는 속을 자판에서 골라요', flip: '노릇해요! 눌러서 뒤집어요', take: '다 익었어요! 눌러서 꺼내요', bag: '붕어빵을 눌러 봉투에 담아요', give: '손님을 눌러서 건네줘요', unbag: '잘못 담은 것은 봉투에서 눌러서 빼요', trash: '탄 것은 눌러서 버려요' };
-function press(a, v) { if (G.scr !== 'play' || G.pause || G.count > 0 || !B || B.over) return; if (a === 'mold') { taps[v] = { t: .16 }; B.tapMold(v); } else if (a === 'fill') B.tapFill(v); else if (a === 'tray') B.tapTray(v); else if (a === 'bag') B.tapBag(v); else if (a === 'guest') B.tapGuest(v); }
+function press(a, v) { if (G.scr !== 'play' || G.pause || G.count > 0 || !B || B.over) return; if (a === 'mold') { if (B.t - (B.molds[v].by ?? -9) < .35) return; taps[v] = { t: .16 }; B.tapMold(v); } else if (a === 'fill') B.tapFill(v); else if (a === 'tray') B.tapTray(v); else if (a === 'bag') B.tapBag(v); else if (a === 'guest') B.tapGuest(v); }
 
 // 첫 손님에게 줄 때만 보이는 화살표. 도트로 찍고, 깜빡이지 않고 천천히 나아간다.
 function arrow(x0, y0, x1, y1, s, lx, ly) {
@@ -196,6 +197,9 @@ function play() {
     if (st === 'burnt' && !calm) for (let k = 0; k < 3; k++) box(x + w / 2 - 8 + k * 8, y + 16 - ((G.t * 12 + k * 5) % 12 | 0), 3, 3, '#908490');
     if (tip && tip.a === 'mold' && tip.i === i) mark(x, y, w, 55); zone('mold' + i, x, y, mw, 57, () => press('mold', i));
   });
+  // 알바는 방금 일한 틀 구석에 있다. 속 표시와 겹치지 않는 쪽에 선다.
+  if (b.o.help) { const h = b.hand, q = b.molds[h.i], x = 2 + h.i % mc * mw, y = 174 + (h.i / mc | 0) * 57, tx = q.side === 2 ? x + mw - 25 : x + 1, nap = b.molds.some(m => m.nap); if (h.x === undefined) { h.x = tx; h.y = y; } h.x += (tx - h.x) * .3; h.y += (y - h.y) * .3; img(A.helper(S.help, nap ? 'nap' : 'ok'), h.x, h.y + 22 - (h.act > .25 ? 3 : 0));
+    b.molds.forEach((m, i) => { if (m.nap) { const zx = 2 + i % mc * mw + mw / 2, zy = 174 + (i / mc | 0) * 57; box(zx - 22, zy + 17, 44, 18, INK); box(zx - 21, zy + 18, 42, 16, '#ffe040'); text('깜빡!', zx, zy + 20, '#c03018', 1); } }); }
   if (b.smoke > 0) { for (let i = 0; i < 40; i++) { const x = (i * 53 + (calm ? 0 : G.t * 14)) % 270 - 20, y = 174 + i * 29 % 104; box(x, y, 34, 18, i % 3 ? '#b8b0bc' : '#d8d4dc'); box(x + 4, y - 4, 24, 26, i % 3 ? '#b8b0bc' : '#d8d4dc'); } c.fillStyle = '#302834'; c.fillRect(0, 288, W, 32); text('연기 때문에 안 보여요!', 120, 224, '#ffffff', 1, { line: INK }); }
   if (b.wind > 0) { c.globalAlpha = .55; box(0, 172, W, 116, '#90d0f8'); c.globalAlpha = 1; text('불이 꺼졌어요!', 120, 224, '#ffffff', 1, { line: INK }); }
   fx = fx.filter(f => (f.t -= 1 / 60) > 0); for (const f of fx) if (f.cat) img(A.cat(), 250 - f.t * 140, 148); else text(f.s, f.x, f.y - (1.1 - f.t) * 18 | 0, f.c, 1, { line: INK });
@@ -215,7 +219,7 @@ const crowdWord = r => r >= 4.3 ? '손님이 아주 많아요' : r >= 3.5 ? '손
 function result() {
   const b = B, r = b.review; box(0, 0, W, H, G.res.ok ? '#38845c' : '#50607c'); win(6, 6, 228, 276); text(G.res.ok ? `${G.res.day}일째 성공!` : '조금 모자라요', 120, 18, '#c03018', 1, { k: 2 });
   img(A.hero(S.look, G.res.ok ? 'joy' : 'wait'), 14, 50); let y = 44;
-  for (const [k, v] of [['판 돈', b.money], ['재료비, 봉투', -b.stuff], ['가스비', -b.o.gas], ['차량 운영비', -b.o.car]]) { text(k, 74, y); text(won(v), 222, y, v < 0 ? '#3060a8' : INK, 2); y += 16; }
+  for (const [k, v] of [['판 돈', b.money], ['재료비, 봉투', -b.stuff], ['가스비', -b.o.gas], ['차량 운영비', -b.o.car], ...(b.o.wage ? [['알바 일당', -b.o.wage]] : [])]) { text(k, 74, y); text(won(v), 222, y, v < 0 ? '#3060a8' : INK, 2); y += 16; }
   box(74, y, 148, 1, INK); y += 3; text('남은 돈', 74, y, '#c03018'); text(won(b.net), 222, y, '#c03018', 2); y += 15; text(`목표 ${won(G.goal)}`, 222, y, '#6c5c60', 2); y += 19;
   box(16, y, 208, 1, '#c8b890'); y += 4; for (const [k, v] of [['맛있게 먹은 손님', b.served + '명'], ['그냥 간 손님', b.lost + '명'], ['태운 붕어빵', b.burnt + '개']]) { text(k, 18, y); text(v, 222, y, INK, 2); y += 16; }
   box(16, y, 208, 1, '#c8b890'); y += 4; text('암행 평가', 18, y); if (r) stars(r.stars, 178, y + 2); else text('못 만났어요', 222, y, INK, 2); y += 16; text('평판', 18, y); stars(b.fame, 150, y + 2); text(b.fame.toFixed(1), 222, y, INK, 2); y += 18; text(`내일은 ${crowdWord(b.fame)}`, 120, y, '#2c7048', 1);
@@ -223,7 +227,9 @@ function result() {
 }
 function shop() {
   box(0, 0, W, H, '#8058b0'); box(0, 0, W, 16, INK); text('가게 키우기', 4, 2, '#ffffff'); text(won(S.money), 236, 2, '#ffe890', 2);
-  E.UPGRADES.forEach((u, i) => { const y = 20 + i * 50, n = S.up[u.id] || 0, co = u.cost[n]; win(4, y, 232, 48); text(u.name, 14, y + 8); for (let k = 0; k < u.cost.length; k++) box(100 + k * 12, y + 10, 9, 7, k < n ? '#38945c' : '#d8ccb0'); text(co ? u.desc[n] : '끝까지 키웠어요', 14, y + 26, '#6c5c60'); btn('up' + i, 158, y + 11, 68, 26, co ? won(co) : '최고', () => { if (S.money < co) { sfx('no'); return; } S.money -= co; S.up[u.id] = n + 1; save(); sfx('sold'); }, { f: '#f8b830', off: !co || S.money < co }); });
+  win(4, 18, 232, 48); if (S.help) img(A.helper(S.help, 'ok'), 10, 20); text('알바', S.help ? 36 : 12, 24); text('굽기를 도와요. 일당은 매일!', 228, 24, '#6c5c60', 2);
+  E.HELPERS.forEach((h, i) => { const X = [10, 66, 144], WW = [54, 76, 86]; btn('help' + i, X[i], 42, WW[i], 20, h ? `${h.name} ${h.wage.toLocaleString('ko-KR')}` : '안 써요', () => { S.help = i; save(); sfx(i ? 'fill' : 'trash'); }, { f: S.help === i ? '#f8b830' : '#ffffff' }); });
+  E.UPGRADES.forEach((u, i) => { const y = 67 + i * 43, n = S.up[u.id] || 0, co = u.cost[n]; win(4, y, 232, 42); text(u.name, 14, y + 6); for (let k = 0; k < u.cost.length; k++) box(100 + k * 12, y + 8, 9, 7, k < n ? '#38945c' : '#d8ccb0'); text(co ? u.desc[n] : '끝까지 키웠어요', 14, y + 22, '#6c5c60'); btn('up' + i, 158, y + 8, 68, 26, co ? won(co) : '최고', () => { if (S.money < co) { sfx('no'); return; } S.money -= co; S.up[u.id] = n + 1; save(); sfx('sold'); }, { f: '#f8b830', off: !co || S.money < co }); });
   btn('home', 6, 288, 112, 27, '첫 화면', () => { B = null; show('home'); }); btn('next', 122, 288, 112, 27, `${S.day}일째 하기`, () => begin('day'), { f: '#e04830', c: '#ffffff' });
 }
 

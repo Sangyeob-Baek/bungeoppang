@@ -212,7 +212,15 @@ const Art = (() => {
     return P.lay(t => t.r(2, 17, 26, 14, '#c0c8d4').r(0, 21, 30, 3, '#8890a0')).r(3, 17, 24, 3, '#e8b050').r(3, 17, 24, 1, '#f8d890').r(3, 20, 24, 1, '#eef2f6').r(4, 25, 2, 5, '#eef2f6').r(23, 25, 4, 6, '#98a0b0').s(11, 24, ['x.x.x', '.x.x.', 'xxxxx'], { x: '#e04830' });
   });
   const cup = () => keep('cup', () => new Px(11, 11).lay(t => t.poly([[1, 2], [10, 2], [9, 10], [2, 10]], '#ffffff')).r(2, 2, 7, 1, '#e8b050').r(2, 5, 7, 2, '#e04830'));
+  // 알바 얼굴. 1 초보 (초록 모자), 2 베테랑 (빨간 두건과 콧수염)
+  const helper = (n, m) => keep('help' + n + m, () => {
+    const P = new Px(22, 24), c = n > 1 ? '#e04830' : '#38a068', sk = n > 1 ? '#e8b088' : '#ffd8b0';
+    P.lay(t => t.r(4, 18, 14, 6, '#ffffff').r(8, 18, 6, 6, c)).lay(t => t.e(11, 12, 8, 7.5, sk)).lay(t => { t.e(11, 7, 8, 5, c).r(3, 7, 16, 2, c); if (n > 1) t.r(17, 7, 4, 3, c); else t.r(0, 8, 9, 2, dk(c)); });
+    if (m === 'nap') P.r(6, 13, 3, 1, INK).r(13, 13, 3, 1, INK).r(10, 16, 2, 2, INK); else P.r(7, 12, 2, 3, INK).r(13, 12, 2, 3, INK).r(9, 17, 4, 1, n > 1 ? '#5a3a30' : '#c04838');
+    if (n > 1) P.r(7, 16, 8, 2, '#5a3a30'); else P.r(5, 15, 2, 1, '#ff9a88').r(15, 15, 2, 1, '#ff9a88');
+    return P;
+  });
   const cat = () => keep('cat', () => { const P = new Px(34, 22); P.lay(t => t.r(6, 8, 16, 8, '#f0a850').r(18, 3, 11, 9, '#f0a850').r(18, 1, 3, 3, '#f0a850').r(26, 1, 3, 3, '#f0a850').r(2, 3, 3, 8, '#f0a850').r(8, 16, 3, 4, '#f0a850').r(17, 16, 3, 4, '#f0a850')); return P.r(22, 6, 1, 2, INK).r(26, 6, 1, 2, INK).lay(t => t.r(27, 10, 6, 4, '#e89830'), '#5a2c10'); });
 
-  return { INK, dk, COL, LOOK, TRUCK, LOOK0, TRUCK0, look, truck, artOf, artScore, STYLES, randomLook, fish, mini, icon, hero, guest, truckCv, street, pot, cup, cat };
+  return { INK, dk, COL, LOOK, TRUCK, LOOK0, TRUCK0, look, truck, artOf, artScore, STYLES, randomLook, fish, mini, icon, hero, guest, truckCv, street, pot, cup, helper, cat };
 })();

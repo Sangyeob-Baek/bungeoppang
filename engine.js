@@ -24,6 +24,10 @@
     { id: 'sign',  name: '반짝 간판',   desc: ['손님이 더 자주 와요', '손님이 훨씬 자주 와요'], cost: [7000, 18000] },
   ];
 
+  // 알바는 굽기만 돕는다. 담고 주는 것은 직접. 일당은 손님이 적은 날에도 나간다.
+  // gap = 한 번 움직이는 데 걸리는 시간(초), nap = 다 익은 것을 보고도 딴생각을 할 확률
+  const HELPERS = [null, { name: '초보', wage: 2000, gap: 2.2, nap: 0.15 }, { name: '베테랑', wage: 4500, gap: 1.2, nap: 0 }];
+
   // 하루 목표는 판 돈이 아니라 비용을 빼고 남은 돈. 천천히 하는 연습 봇(1.6초에 한 번 누름)이 처음 며칠은 넘기게 잡았다.
   const goalOf = d => Math.min(6000, 1800 + (d - 1) * 300);
 
@@ -33,7 +37,8 @@
   // 예술점수(0~100)는 평판에 최대 0.7을 더한다. 맛과 서비스(1~5)가 더 크게 좌우한다.
   const artBonus = art => Math.min(100, Math.max(0, art || 0)) * 0.007;
 
-  function dayOpts(day, up, rep, seed, art) {
+  function dayOpts(day, up, rep, seed, art, help) {
+    const h = HELPERS[help || 0];
     up = up || {};
     return {
       time: 80, seed: seed || day * 7919 + 13, rep: rep || 3, bonus: artBonus(art),
@@ -41,11 +46,11 @@
       patience: Math.max(28, 46 - day * 2) * (1 + 0.15 * (up.soup || 0)),
       sizes: day === 1 ? [1] : day === 2 ? [1, 1, 2] : day < 6 ? [1, 2, 2, 3] : [1, 2, 3, 3, 4],
       molds: [3, 4, 6, 8][up.mold || 0], tray: [6, 8, 10][up.tray || 0],
-      speed: 1 + 0.18 * (up.fire || 0), car: CAR, gas: gasOf(up.fire),
+      speed: 1 + 0.18 * (up.fire || 0), car: CAR, gas: gasOf(up.fire), help: h, wage: h ? h.wage : 0,
     };
   }
   const duelOpts = seed => ({
-    time: 90, seed, rep: 3, every: 5, patience: 34, sizes: [1, 1, 2, 2, 3], molds: 6, tray: 6, speed: 1.15, car: 0, gas: 0, duel: true,
+    time: 90, seed, rep: 3, every: 5, patience: 34, sizes: [1, 1, 2, 2, 3], molds: 6, tray: 6, speed: 1.15, car: 0, gas: 0, wage: 0, duel: true,
   });
 
   function rngOf(a) {
@@ -55,6 +60,13 @@
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+  }
+
+  // 손님이 원하는데 아직 굽지도 않은 것
+  function needs(b) {
+    const have = b.bag.concat(b.tray, b.molds.filter(m => m.s === 'cook' && b.stage(m) !== 'burnt')).map(x => x.f), need = [];
+    b.guests.filter(g => g && !g.out).sort((x, y) => x.p - y.p).forEach(g => g.want.forEach(f => { const k = have.indexOf(f); if (k >= 0) have.splice(k, 1); else need.push(f); }));
+    return need;
   }
 
   class Board {
@@ -69,10 +81,11 @@
       this.tray = []; this.bag = []; this.guests = [null, null, null];
       this.rep = o.rep || 3; this.bonus = o.bonus || 0; this.review = null;
       this.critic = 2 + Math.floor(this.rng() * 3); // 몇 번째 손님이 암행 평가단인지
+      this.hand = { i: 0, wait: 1, act: 0 }; this.hrng = rngOf(o.seed + 99); // 알바가 있는 틀. 손님 순서가 안 바뀌게 난수는 따로
       this.next = 0.4; this.id = 0; this.over = false;
     }
     get fame() { return Math.min(5, this.rep + this.bonus); }
-    get cost() { return this.o.duel ? 0 : this.stuff + this.o.gas + this.o.car; }
+    get cost() { return this.o.duel ? 0 : this.stuff + this.o.gas + this.o.car + this.o.wage; }
     get net() { return this.money - this.cost; } // 남은 돈
     get left() { return Math.max(0, this.o.time - this.t); }
 
@@ -96,6 +109,7 @@
         const now = this.stage(m);
         if (was !== now) { if (now === 'burnt') this.burnt++; this.emit(now, { i, side: m.side }); }
       });
+      if (this.o.help && this.wind <= 0 && this.smoke <= 0) this.helpStep(dt);
       this.guests.forEach((g, i) => {
         if (!g) return;
         if (g.out) {
@@ -117,6 +131,21 @@
       if (this.t >= this.o.time) {
         this.guests.forEach((g, i) => { if (g && g.score) this.reveal(g, i); });
         this.over = true; this.emit('over', {}); }
+    }
+    helpStep(dt) {
+      const h = this.hand, H = this.o.help; h.act = Math.max(0, h.act - dt); if ((h.wait -= dt) > 0) return;
+      const done = i => { h.i = i; h.act = 0.5; h.wait = H.gap; };
+      const at = this.molds.map((m, i) => ({ m, i, st: this.stage(m) }));
+      // 딴생각하는 틀은 탈 때까지 못 본다. 그 전에 주인이 눌러 살릴 수 있다.
+      for (const x of at.filter(x => (x.st === 'gold' || x.st === 'dark') && !x.m.nap).sort((a, b) => b.m.h - a.m.h)) {
+        if (x.m.side === 2 && this.tray.length + this.bag.length >= this.o.tray) continue;
+        if (this.hrng() < H.nap) { x.m.nap = true; done(x.i); this.emit('nap', { i: x.i }); return; }
+        done(x.i); this.tapMold(x.i); this.molds[x.i].by = this.t; return;
+      }
+      const burnt = at.find(x => x.st === 'burnt'); if (burnt) { done(burnt.i); this.tapMold(burnt.i); this.molds[burnt.i].by = this.t; return; }
+      // 주인이 반죽을 부어 둔 틀이 있으면 그 속은 주인이 고른다
+      const need = needs(this)[at.filter(x => x.st === 'batter').length], e = at.find(x => x.st === 'empty');
+      if (need && e) { this.molds[e.i] = { s: 'cook', f: need, side: 1, h: 0 }; this.stuff += FILLS[need].cost; done(e.i); this.emit('fill', { i: e.i, f: need }); }
     }
     makeGuest() {
       const r = this.rng, n = this.o.sizes[Math.floor(r() * this.o.sizes.length)];
@@ -142,7 +171,7 @@
       if (st === 'batter') return this.no('fill', { i });
       if (st === 'cook') return this.no('wait', { i });
       if (st === 'burnt') { this.molds[i] = { s: 'empty' }; this.emit('trash', { i }); return true; }
-      if (m.side === 1) { m.side = 2; m.h = 0; m.good = st === 'gold'; this.emit('flip', { i }); return true; }
+      if (m.side === 1) { m.side = 2; m.h = 0; m.nap = false; m.good = st === 'gold'; this.emit('flip', { i }); return true; }
       if (this.tray.length + this.bag.length >= this.o.tray) return this.no('full', { i });
       this.tray.push({ f: m.f, good: m.good && st === 'gold' });
       this.molds[i] = { s: 'empty' }; this.emit('take', { i }); return true;
@@ -218,9 +247,7 @@
     if (has.length && !guests.some(({ g }) => sub(has, g.want))) return { a: 'bag', i: 0, why: 'unbag' };
     if (b.smoke > 0) return null;
     const burnt = at.find(x => x.st === 'burnt'); if (burnt) return { a: 'mold', i: burnt.i, why: 'trash' };
-    const have = has.concat(b.tray.map(x => x.f), b.molds.filter(m => m.s === 'cook').map(m => m.f));
-    const need = [];
-    guests.forEach(({ g }) => g.want.forEach(f => { const k = have.indexOf(f); if (k >= 0) have.splice(k, 1); else need.push(f); }));
+    const need = needs(b);
     if (need.length) {
       if (at.some(x => x.st === 'batter')) return { a: 'fill', i: need[0], why: 'fill' };
       const e = at.find(x => x.st === 'empty'); if (e) return { a: 'mold', i: e.i, why: 'pour' };
@@ -231,6 +258,6 @@
     return x.a === 'mold' ? b.tapMold(x.i) : x.a === 'fill' ? b.tapFill(x.i) : x.a === 'tray' ? b.tapTray(x.i) : x.a === 'bag' ? b.tapBag() : b.tapGuest(x.i);
   }
 
-  const api = { FILLS, KEYS, COOK, UPGRADES, goalOf, crowd, artBonus, dayOpts, duelOpts, Board, advise, act };
+  const api = { FILLS, KEYS, COOK, UPGRADES, goalOf, crowd, artBonus, dayOpts, duelOpts, HELPERS, Board, advise, act };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);
