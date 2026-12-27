@@ -205,7 +205,14 @@ const Art = (() => {
     for (const x of [74, 140, 232, 0]) { P.r(x - 1, 84, 4, 12, '#6c4838'); for (let k = 0; k < 3; k++) P.lay(t => t.poly([[x + 1, 48 + k * 10], [x + 8 + k * 3, 64 + k * 10], [x - 6 - k * 3, 64 + k * 10]], '#38845c'), '#205840').poly([[x + 1, 49 + k * 10], [x + 5, 55 + k * 10], [x - 3, 55 + k * 10]], '#ffffff'); }
     P.poly([[0, 92], [60, 87], [140, 92], [240, 86], [240, 112], [0, 112]], '#ffffff').poly([[0, 104], [90, 100], [170, 105], [240, 100], [240, 112], [0, 112]], '#d0e4f0'); return P;
   });
+  // 어묵 국물 통. 단계가 오르면 꼬치가 늘어난다. 종이컵은 기다리는 손님이 든다.
+  const pot = n => keep('pot' + n, () => {
+    const P = new Px(30, 32), X = n > 1 ? [5, 11, 17, 23] : [8, 15, 22];
+    X.forEach((x, i) => { const y = 4 + i % 2 * 3; P.lay(t => t.r(x, y - 3, 1, 18, '#f0d8a0'), '#8a5a30').lay(t => t.r(x - 2, y + 2, 5, 4, '#f4cc88').r(x - 2, y + 7, 5, 4, '#f4cc88'), '#8a5a30').r(x - 1, y + 3, 2, 1, '#fff0c8').r(x - 1, y + 8, 2, 1, '#fff0c8'); });
+    return P.lay(t => t.r(2, 17, 26, 14, '#c0c8d4').r(0, 21, 30, 3, '#8890a0')).r(3, 17, 24, 3, '#e8b050').r(3, 17, 24, 1, '#f8d890').r(3, 20, 24, 1, '#eef2f6').r(4, 25, 2, 5, '#eef2f6').r(23, 25, 4, 6, '#98a0b0').s(11, 24, ['x.x.x', '.x.x.', 'xxxxx'], { x: '#e04830' });
+  });
+  const cup = () => keep('cup', () => new Px(11, 11).lay(t => t.poly([[1, 2], [10, 2], [9, 10], [2, 10]], '#ffffff')).r(2, 2, 7, 1, '#e8b050').r(2, 5, 7, 2, '#e04830'));
   const cat = () => keep('cat', () => { const P = new Px(34, 22); P.lay(t => t.r(6, 8, 16, 8, '#f0a850').r(18, 3, 11, 9, '#f0a850').r(18, 1, 3, 3, '#f0a850').r(26, 1, 3, 3, '#f0a850').r(2, 3, 3, 8, '#f0a850').r(8, 16, 3, 4, '#f0a850').r(17, 16, 3, 4, '#f0a850')); return P.r(22, 6, 1, 2, INK).r(26, 6, 1, 2, INK).lay(t => t.r(27, 10, 6, 4, '#e89830'), '#5a2c10'); });
 
-  return { INK, dk, COL, LOOK, TRUCK, LOOK0, TRUCK0, look, truck, artOf, artScore, STYLES, randomLook, fish, mini, icon, hero, guest, truckCv, street, cat };
+  return { INK, dk, COL, LOOK, TRUCK, LOOK0, TRUCK0, look, truck, artOf, artScore, STYLES, randomLook, fish, mini, icon, hero, guest, truckCv, street, pot, cup, cat };
 })();

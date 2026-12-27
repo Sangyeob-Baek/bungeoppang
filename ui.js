@@ -6,11 +6,11 @@ const $ = id => document.getElementById(id), E = Engine, A = Art, INK = A.INK, W
 const cv = $('game'), out = cv.getContext('2d'), buf = document.createElement('canvas'); buf.width = W; buf.height = H; const c = buf.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
-const VER = 'v0.2.0';
+const VER = 'v0.3.0';
 const WHY = { smoke: '연기', cat: '고양이', wind: '찬 바람' };
 
 /* ---------- 저장 (이 기기) ---------- */
-const S = { day: 1, money: 0, rep: 3, up: {}, look: A.LOOK0, truck: A.TRUCK0, sign: '붕어빵', name: '', own: [], snd: 2, v: 2 };
+const S = { day: 1, money: 0, rep: 3, up: {}, look: A.LOOK0, truck: A.TRUCK0, sign: '붕어빵', name: '', own: [], snd: 2, fed: 0, v: 2 };
 function take(v) {
   if (!v || typeof v !== 'object') return;
   for (const k of ['day', 'money', 'rep']) if (Number.isFinite(v[k]) && v[k] >= 0) S[k] = v[k];
@@ -19,7 +19,7 @@ function take(v) {
   if (v.v !== 2 && S.up.mold) S.up.mold++; // 틀이 4칸에서 시작하던 때의 저장
   S.look = A.look(v.look); S.truck = A.truck(v.truck);
   if (typeof v.sign === 'string' && v.sign) S.sign = v.sign.slice(0, 6); if (typeof v.name === 'string') S.name = v.name.slice(0, 6);
-  if (Array.isArray(v.own)) S.own = v.own.filter(x => typeof x === 'string'); if ([0, 1, 2].includes(v.snd)) S.snd = v.snd;
+  if (Array.isArray(v.own)) S.own = v.own.filter(x => typeof x === 'string'); if ([0, 1, 2].includes(v.snd)) S.snd = v.snd; if (v.fed) S.fed = 1;
 }
 const save = () => { try { localStorage.setItem('bung-save', JSON.stringify(S)); } catch (e) {} };
 try { take(JSON.parse(localStorage.getItem('bung-save'))); } catch (e) {}
@@ -80,7 +80,7 @@ function home() {
 }
 
 /* ---------- 하는 법 ---------- */
-const HOW = [['굽기', ['batter'], '빈 틀을 누르면 반죽이 나와요. 아래 자판에서 팥, 슈크림, 초코, 피자 중 하나를 골라요.'], ['뒤집기', ['gold'], '노릇해지면 눌러서 뒤집고, 또 노릇해지면 눌러서 꺼내요. 늦으면 타요!'], ['주기', ['mini'], '꺼낸 붕어빵을 눌러 봉투에 담고 손님을 눌러요. 말풍선과 똑같이 담아야 해요.'], ['돈', ['gold'], '판 돈에서 재료비, 가스비, 차량 운영비를 내고 남은 돈이 내 돈이에요. 태워서 버려도 재료비는 나가요!'], ['평판', ['guest'], '손님이 만족하면 평판이 올라요. 몰래 온 암행 평가단은 한입 먹고 별점을 줘요. 평판이 높으면 손님이 많이 와요.'], ['예술점수', ['truck'], '번 돈으로 캐릭터와 트럭을 꾸미면 예술점수가 올라요. 예술점수는 평판을 조금 올려 줘요.']];
+const HOW = [['굽기', ['batter'], '빈 틀을 누르면 반죽이 나와요. 아래 자판에서 팥, 슈크림, 초코, 피자 중 하나를 골라요.'], ['뒤집기', ['gold'], '노릇해지면 눌러서 뒤집고, 또 노릇해지면 눌러서 꺼내요. 늦으면 타요!'], ['주기', ['mini'], '꺼낸 붕어빵을 눌러 봉투에 담고 손님을 눌러요. 말풍선과 똑같이 담아야 해요. 잘못 담으면 봉투에서 눌러서 빼요.'], ['돈', ['gold'], '판 돈에서 재료비, 가스비, 차량 운영비를 내고 남은 돈이 내 돈이에요. 태워서 버려도 재료비는 나가요!'], ['평판', ['guest'], '손님이 만족하면 평판이 올라요. 몰래 온 암행 평가단은 한입 먹고 별점을 줘요. 평판이 높으면 손님이 많이 와요.'], ['예술점수', ['truck'], '번 돈으로 캐릭터와 트럭을 꾸미면 예술점수가 올라요. 예술점수는 평판을 조금 올려 줘요.']];
 function how() {
   box(0, 0, W, H, '#3878c8'); const [t, [p], d] = HOW[G.page]; win(8, 8, 224, 272); text(`${t}  ${G.page + 1}/${HOW.length}`, 120, 22, '#c03018', 1);
   if (p === 'mini') { img(A.mini(true), 70, 84); img(A.icon('cream'), 78, 104); img(A.guest(1009, 'joy'), 125, 60); } else if (p === 'guest') { img(A.guest(1009, 'ok'), 40, 60); img(A.guest(7, 'joy'), 96, 60); img(A.guest(2039, 'ok'), 152, 60); } else if (p === 'truck') truckAt(33, 40, { hat: 7 }, { body: 4, awn: 3, roof: 3, deco: 5, pet: 4 }, '예술'); else { c.drawImage(A.fish(p), 64, 56, 112, 74); if (p === 'batter') E.KEYS.forEach((k, i) => img(A.icon(k), 72 + i * 28, 134)); }
@@ -124,30 +124,42 @@ function begin(mode, x = {}) {
 const NO = { fill: '아래 자판에서 속을 골라요', wait: '아직 안 익었어요', full: '진열대가 꽉 찼어요', batter: '먼저 빈 틀을 눌러 반죽을 부어요', bag: '봉투에는 4개까지 담아요', emptybag: '붕어빵을 눌러 봉투에 담아요' };
 function onEvent(k, d) {
   if (k === 'no') { say(NO[d.why], 1.6); sfx('no'); return; } sfx(k);
-  if (k === 'sold') { fx.push({ x: 40 + d.i * 80, y: 74, s: '+' + won(d.pay), t: 1.1, c: '#ffe040' }); if (d.up > 0) fx.push({ x: 40 + d.i * 80, y: 88, s: '평판 UP', t: 1.1, c: '#90f0b0' }); if (B.combo > 2) say(`${B.combo}명 연속 성공!`, 1.4); }
-  if (k === 'wrong') { pops[d.i] = .5; say('주문이랑 달라요!', 1.6); }
+  if (k === 'sold') { if (!S.fed) { S.fed = 1; save(); } fx.push({ x: 40 + d.i * 80, y: 74, s: '+' + won(d.pay), t: 1.1, c: '#ffe040' }); if (d.up > 0) fx.push({ x: 40 + d.i * 80, y: 88, s: '평판 UP', t: 1.1, c: '#90f0b0' }); if (B.combo > 2) say(`${B.combo}명 연속 성공!`, 1.4); }
+  if (k === 'wrong') { pops[d.i] = .5; say('주문이랑 달라요! 봉투에서 눌러서 빼요', 2.2); }
   if (k === 'angry') { fx.push({ x: 40 + d.i * 80, y: 84, s: '평판 DOWN', t: 1.1, c: '#ff9080' }); }
   if (k === 'hit') { say({ smoke: '상대가 연기를 보냈어요!', cat: '고양이가 붕어빵을 물어 가요!', wind: '찬 바람에 불이 꺼졌어요!' }[d.kind], 2.4); if (d.kind === 'cat') fx.push({ cat: 1, t: 2 }); }
   if (k === 'review') { const g = B.guests[d.i]; G.rv = { ...d, look: g ? g.look : 1, t: 4 }; $('live').textContent = `암행 평가단이었어요. 별 ${d.stars}개`; }
   if (k === 'over') { G.endT = .8; if (D && D.mode === 'net') pub(); }
 }
-const TIP = { pour: '빈 틀을 눌러 반죽을 부어요', fill: '손님이 원하는 속을 자판에서 골라요', flip: '노릇해요! 눌러서 뒤집어요', take: '다 익었어요! 눌러서 꺼내요', bag: '붕어빵을 눌러 봉투에 담아요', give: '손님을 눌러서 건네줘요', unbag: '봉투를 누르면 다시 꺼내요', trash: '탄 것은 눌러서 버려요' };
-function press(a, v) { if (G.scr !== 'play' || G.pause || G.count > 0 || !B || B.over) return; if (a === 'mold') B.tapMold(v); else if (a === 'fill') B.tapFill(v); else if (a === 'tray') B.tapTray(v); else if (a === 'bag') B.tapBag(); else if (a === 'guest') B.tapGuest(v); }
+const TIP = { pour: '빈 틀을 눌러 반죽을 부어요', fill: '손님이 원하는 속을 자판에서 골라요', flip: '노릇해요! 눌러서 뒤집어요', take: '다 익었어요! 눌러서 꺼내요', bag: '붕어빵을 눌러 봉투에 담아요', give: '손님을 눌러서 건네줘요', unbag: '잘못 담은 것은 봉투에서 눌러서 빼요', trash: '탄 것은 눌러서 버려요' };
+function press(a, v) { if (G.scr !== 'play' || G.pause || G.count > 0 || !B || B.over) return; if (a === 'mold') B.tapMold(v); else if (a === 'fill') B.tapFill(v); else if (a === 'tray') B.tapTray(v); else if (a === 'bag') B.tapBag(v); else if (a === 'guest') B.tapGuest(v); }
 
+// 첫 손님에게 줄 때만 보이는 화살표. 도트로 찍고, 깜빡이지 않고 천천히 나아간다.
+function arrow(x0, y0, x1, y1, s, lx, ly) {
+  const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L, off = calm ? 0 : G.t * 14 % 9, dots = [];
+  for (let d = off; d < L - 8; d += 9) dots.push([x0 + ux * d, y0 + uy * d, 5]);
+  for (let k = 0; k < 9; k++) for (let j = -k; j <= k; j += 2) dots.push([x1 - ux * k - uy * j * .8, y1 - uy * k + ux * j * .8, 3]);
+  for (const [x, y, z] of dots) box(Math.round(x - z / 2) - 1, Math.round(y - z / 2) - 1, z + 2, z + 2, INK);
+  for (const [x, y, z] of dots) box(Math.round(x - z / 2), Math.round(y - z / 2), z, z, '#ffe040');
+  const w = Math.ceil(wide(s)) + 10; lx = Math.max(2, Math.min(W - w - 2, Math.round(lx - w / 2))); box(lx, ly, w, 18, INK); box(lx + 1, ly + 1, w - 2, 16, '#ffe040'); text(s, lx + 5, ly + 3);
+}
 function play() {
-  const b = B, tip = !D && S.day === 1 && b.served < 3 && !b.over ? E.advise(b) : null;
+  const b = B, adv = !b.over && (!S.fed || (!D && S.day === 1 && b.served < 3)) ? E.advise(b) : null, giving = adv && ['tray', 'bag', 'guest'].includes(adv.a), tip = adv && ((!D && S.day === 1) || giving) ? adv : null;
   const mark = (x, y, w, h) => { c.lineWidth = 4; c.strokeStyle = INK; c.strokeRect(x + 2, y + 2, w - 4, h - 4); c.lineWidth = 2; c.strokeStyle = '#ffe040'; c.strokeRect(x + 2, y + 2, w - 4, h - 4); };
+  const soup = D ? 0 : S.up.soup || 0, steam = (x, y, k) => { for (let i = 0; i < 3; i++) { const u = calm ? i / 3 : (G.t * .5 + i / 3 + k * .17) % 1; c.globalAlpha = .85 * (1 - u); box(x + Math.round(Math.sin(u * 6 + k) * 2), y - Math.round(u * 16), 3, 3, '#ffffff'); } c.globalAlpha = 1; };
   // 길과 손님
   c.drawImage(A.street(), 0, 8, 240, 104, 0, 32, 240, 104); flakes(32, 100);
   b.guests.forEach((g, i) => {
     const x = i * 80 + 16; if (g) {
       const f = g.p / g.max, eat = g.out === 'joy' && g.outT > (g.score ? 1.8 : .45), mood = g.out ? (eat ? 'joy' : g.out) : f > .55 ? 'ok' : f > .25 ? 'wait' : 'mad';
       pops[i] = Math.max(0, (pops[i] || 0) - 1 / 60); const sh = pops[i] > 0 ? ((G.t * 30 | 0) % 2 ? 2 : -2) : 0, away = g.out && !eat && !(g.known && g.outT > .5) ? Math.round((g.known ? .5 - g.outT : .45 - Math.min(.45, g.outT)) * 120) : 0;
-      c.save(); c.beginPath(); c.rect(0, 32, 240, 104); c.clip(); img(A.guest(g.look, mood), x + sh, 71 + away + (mood === 'ok' && !calm ? (G.t * 2 + i | 0) % 2 : 0)); if (eat) img(A.mini(true), x + 9, 100 - ((G.t * 8 | 0) % 2)); if (g.known && g.outT > .5) { box(x + 1, 56, 46, 11, INK); stars(b.review.stars, x + 2, 58); } c.restore();
+      c.save(); c.beginPath(); c.rect(0, 32, 240, 104); c.clip(); img(A.guest(g.look, mood), x + sh, 71 + away + (mood === 'ok' && !calm ? (G.t * 2 + i | 0) % 2 : 0)); if (soup && !g.out) { img(A.cup(), x + 32, 118); steam(x + 36, 114, i); } if (eat) img(A.mini(true), x + 9, 100 - ((G.t * 8 | 0) % 2)); if (g.known && g.outT > .5) { box(x + 1, 56, 46, 11, INK); stars(b.review.stars, x + 2, 58); } c.restore();
       if (!g.out) { const w = g.want.length * 15 + 5, bx = Math.round(i * 80 + 40 - w / 2); box(bx, 41, w, 24, INK); box(bx + 1, 42, w - 2, 22, '#ffffff'); box(bx + w / 2 - 2 | 0, 65, 5, 1, INK); box(bx + w / 2 - 1 | 0, 64, 3, 3, '#ffffff'); g.want.forEach((k, j) => img(A.icon(k), bx + 3 + j * 15, 43)); box(bx + 3, 59, w - 6, 3, '#d0c8c0'); box(bx + 3, 59, Math.max(1, Math.round((w - 6) * f)), 3, f > .55 ? '#38945c' : f > .25 ? '#f0a000' : '#e02818'); }
     }
     if (tip && tip.a === 'guest' && tip.i === i) mark(i * 80 + 1, 40, 78, 95); zone('guest' + i, i * 80, 34, 80, 101, () => press('guest', i));
   });
+  // 어묵 국물을 샀으면 손님 사이에 통이 놓이고 김이 난다. 마지막 단계는 통이 두 개.
+  if (soup) for (let j = 0; j < (soup > 2 ? 2 : 1); j++) { const x = 65 + j * 80; steam(x + 9, 100, j); steam(x + 19, 98, j + 3); img(A.pot(soup), x, 104); }
   const aw = A.COL[S.truck.awn]; for (let i = 0; i < 15; i++) { box(i * 16, 30, 16, 6, i % 2 ? '#ffffff' : aw); box(i * 16 + 1, 36, 14, 2, i % 2 ? '#ffffff' : aw); } box(0, 38, W, 1, 'rgba(62,42,48,.35)');
   // 위쪽 줄
   box(0, 0, W, 30, INK); const lf = Math.ceil(b.left); text(D ? '대결' : `${S.day}일째`, 4, 2, '#ffffff'); text(`${lf}초`, 78, 2, lf <= 10 ? '#ff8070' : '#ffe890', 2); if (!D) { text('평판', 92, 2, '#ffffff'); text(b.fame.toFixed(1), 120, 2, '#ffe890'); } text(won(b.money), 236, 2, '#ffe040', 2);
@@ -160,7 +172,12 @@ function play() {
   const n = b.o.tray, cw = Math.floor(162 / n);
   b.tray.forEach((q, i) => { img(A.mini(q.good), 3 + i * cw, 138); img(A.icon(q.f), 4 + i * cw + (cw > 20 ? 5 : 1), 155); });
   for (let i = 0; i < n; i++) { const x = 3 + i * cw; if (tip && tip.a === 'tray' && tip.i === i) mark(x, 137, Math.max(cw, 26), 33); zone('tray' + i, x, 136, cw, 35, () => press('tray', i)); }
-  box(172, 137, 66, 33, INK); box(173, 138, 64, 31, '#fff4d8'); for (let i = 0; i < 8; i++) box(173 + i * 8, 138, 8, 4, i % 2 ? '#ffffff' : '#e04830'); if (!b.bag.length) text('봉투', 205, 148, '#a08868', 1); b.bag.forEach((q, i) => img(A.icon(q.f), 176 + i * 15, 148)); if (tip && tip.a === 'bag') mark(172, 137, 66, 33); zone('bag', 170, 136, 70, 35, () => press('bag'));
+  box(172, 137, 66, 33, INK); box(173, 138, 64, 31, '#fff4d8'); for (let i = 0; i < 8; i++) box(173 + i * 8, 138, 8, 4, i % 2 ? '#ffffff' : '#e04830'); if (!b.bag.length) text('봉투', 205, 148, '#a08868', 1); else text('눌러 빼기', 205, 156, '#a04818', 1); if (tip && tip.a === 'bag') mark(172, 137, 66, 33); zone('bag', 170, 136, 70, 35, () => press('bag'));
+  b.bag.forEach((q, i) => { img(A.icon(q.f), 174 + i * 16, 142); zone('bag' + i, 173 + i * 16, 136, 16, 35, () => press('bag', i)); });
+  if (!S.fed && tip && giving) {
+    if (tip.a === 'tray') { const x = 3 + tip.i * cw + 13; arrow(x + 16, 153, 188, 153, '1. 붕어빵을 눌러 봉투에 담아요', x, 116); }
+    if (tip.a === 'guest') { const x = tip.i * 80 + 40; arrow(205, 140, x + (tip.i === 2 ? 0 : 12), 112, '2. 손님을 눌러 줘요', 104, 145); }
+  }
   // 틀
   box(0, 172, W, 116, '#4a4048'); const m = b.molds.length, mc = m > 6 ? 4 : 3, mw = Math.floor(238 / mc), fw = mc * mw - 2; box(2, 174, fw, 112, '#f07818'); box(2, 229, fw, 2, '#ffc040');
   for (let i = m; i < mc * 2; i++) { const x = 2 + i % mc * mw, y = 174 + (i / mc | 0) * 57; box(x, y, mw - 2, 55, '#3a343e'); box(x + 1, y + 1, mw - 4, 53, '#4a4048'); text('빈자리', x + mw / 2 - 1, y + 20, '#8c8290', 1); }

@@ -158,9 +158,10 @@
       if (this.bag.length >= 4) return this.no('bag');
       this.bag.push(this.tray.splice(i, 1)[0]); this.emit('bag', {}); return true;
     }
-    tapBag() {
-      if (this.over || !this.bag.length) return false;
-      this.tray.push(this.bag.pop()); this.emit('bag', {}); return true;
+    // 봉투에서 도로 뺀다. k를 안 주면 마지막에 담은 것.
+    tapBag(k = this.bag.length - 1) {
+      if (this.over || !this.bag[k]) return false;
+      this.tray.push(this.bag.splice(k, 1)[0]); this.emit('bag', {}); return true;
     }
     tapGuest(i) {
       const g = this.guests[i]; if (this.over || !g || g.out) return false;
