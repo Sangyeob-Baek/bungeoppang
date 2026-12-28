@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id), E = Engine, A = Art, INK = A.INK, W
 const cv = $('game'), out = cv.getContext('2d'), buf = document.createElement('canvas'); buf.width = W; buf.height = H; const c = buf.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const won = n => (Math.round(n) + 0).toLocaleString('ko-KR') + '원';
-const VER = 'v0.5.0';
+const VER = 'v0.6.0';
 const WHY = { smoke: '연기', cat: '고양이', wind: '찬 바람' };
 
 /* ---------- 저장 (이 기기) ---------- */
@@ -22,10 +22,11 @@ function take(v, S) {
   if (typeof v.sign === 'string' && v.sign) S.sign = v.sign.slice(0, 6); if (typeof v.name === 'string') S.name = v.name.slice(0, 6);
   if (Array.isArray(v.own)) S.own = v.own.filter(x => typeof x === 'string'); if ([0, 1, 2].includes(v.snd)) S.snd = v.snd; if (v.fed) S.fed = 1; if (E.HELPERS[v.help]) S.help = v.help;
 }
+let pushT = 0; // 서버에 올릴 때까지 남은 초. 잇달아 바뀌면 한 번에 올린다
 let kept = false; // 이 기기에 저장이 되고 있는지
-const save = () => { try { localStorage.setItem('bung-save', JSON.stringify(S)); kept = true; } catch (e) { kept = false; } };
+const save = () => { try { localStorage.setItem('bung-save', JSON.stringify(S)); kept = true; } catch (e) { kept = false; } Cloud.dirty(); pushT = 2; };
 try { take(JSON.parse(localStorage.getItem('bung-save')), S); } catch (e) {}
-save();
+try { localStorage.setItem('bung-save', JSON.stringify(S)); kept = true; } catch (e) {}
 const art = () => A.artScore(S.look, S.truck), fame = () => Math.min(5, S.rep + E.artBonus(art()));
 
 /* ---------- 소리: 네모파 한 음씩 ---------- */
@@ -72,6 +73,7 @@ const snow = Array.from({ length: 26 }, (_, i) => [i * 37 % 240, i * 53 % 200, 1
 function flakes(y0, h) { for (const [x, y, v] of snow) box(((x + Math.sin(G.t + x) * 4) | 0) & 255, y0 + ((y + (calm ? 0 : G.t * v)) % h | 0), x % 3 ? 1 : 2, x % 3 ? 1 : 2, '#ffffff'); }
 function truckAt(x, y, l, t, s) { img(A.truckCv(t, l, 'joy'), x, y); text(s, x + 52, y + 14, INK, 1); }
 function home() {
+  if (clash && !clash.later) return show('load');
   box(0, 0, W, 112, '#78c0e8'); img(A.street(), 0, 76); box(0, 186, W, 134, '#d0e4f0'); flakes(0, 190);
   text('붕어빵 타이쿤', 120, 24, '#ffe040', 1, { k: 2, line: INK });
   box(0, 0, W, 16, INK); text(won(S.money), 4, 2, '#ffe890'); text('평판', 150, 2, '#ffffff'); stars(fame(), 178, 4);
@@ -79,7 +81,7 @@ function home() {
   btn('day', 12, 192, 216, 30, `장사하기 ${S.day}일째`, () => begin('day'), { f: '#e04830', c: '#ffffff' });
   btn('duel', 12, 226, 106, 26, '대결하기', () => { G.lb = ''; show('lobby'); }, { f: '#f8b830' }); btn('how', 122, 226, 106, 26, '하는 법', () => { G.page = 0; show('how'); });
   btn('look', 12, 256, 106, 26, '캐릭터 꾸미기', () => { G.tab = 'look'; dressIn(); }); btn('truck', 122, 256, 106, 26, '트럭 꾸미기', () => { G.tab = 'truck'; dressIn(); });
-  text(VER, 120, 307, '#5c7488', 1); btn('shop', 12, 286, 70, 20, '가게 키우기', () => show('shop')); btn('save', 85, 286, 70, 20, '저장', () => { G.sv = ''; show('save'); }); btn('snd', 158, 286, 70, 20, ['소리 끔', '효과음만', '소리와 음악'][S.snd], () => { S.snd = (S.snd + 1) % 3; save(); }); text(`예술 ${art()}`, 96, 2, '#ffffff');
+  text(VER, 120, 307, '#5c7488', 1); btn('shop', 12, 286, 70, 20, '가게 키우기', () => show('shop')); btn('save', 85, 286, 70, 20, '저장', () => { G.sv = ''; G.bye = false; show('save'); }); btn('snd', 158, 286, 70, 20, ['소리 끔', '효과음만', '소리와 음악'][S.snd], () => { S.snd = (S.snd + 1) % 3; save(); }); text(`예술 ${art()}`, 96, 2, '#ffffff');
 }
 
 /* ---------- 하는 법 ---------- */
@@ -117,35 +119,56 @@ let askT = 0; // 창을 연 손가락이 떨어지면서 창을 바로 닫거나
 function ask(l, v, fn, max = 6) { $('askL').textContent = l; const i = $('askI'); i.maxLength = max; i.value = v; $('ask').hidden = false; askT = performance.now(); i.focus(); $('ask').firstChild.onsubmit = e => { e.preventDefault(); $('ask').hidden = true; i.blur(); fn(i.value.trim().slice(0, max)); }; }
 $('ask').onclick = e => { if (performance.now() - askT > 400 && e.target === $('ask')) $('ask').hidden = true; };
 
-/* ---------- 저장과 이어하기 ---------- */
-// 저장은 늘 저절로 된다. 이어하기 코드는 기록을 글자로 바꾼 것이라, 다른 기기나 지워진 브라우저에서 붙여 넣으면 이어진다.
+/* ---------- 이름과 번호로 저장 ---------- */
+// 이 기기에는 늘 저절로 저장된다. 이름과 번호를 넣은 사람은 서버에도 저장돼서 다른 기기에서 이어 한다.
+const norm = o => { const f = fresh(); take(o, f); f.snd = 2; return f; }, same = (a, b) => JSON.stringify(norm(a)) === JSON.stringify(norm(b)), blank = () => same({ ...S, look: A.LOOK0, truck: A.TRUCK0, name: '', sign: '', fed: 0 }, fresh());
+let clash = null; // 서버에 있는, 이 기기와 다른 기록 { n, p, rec, t, later }
+async function sync() { const v = await Cloud.sync(() => norm(S), same); if (v) clash = { n: Cloud.id.n, p: Cloud.id.p, ...v }; else if (Cloud.state === 'ok') clash = null; }
+function cloudTick(dt) { if (Cloud.id && !(clash && clash.later) && pushT > 0 && (pushT -= dt) <= 0) sync().then(() => { if (Cloud.state === 'wait') pushT = 20; }); }
+const STATE = { ok: '서버에 저장했어요', busy: '저장하는 중', wait: '인터넷이 되면 저장할게요', clash: '다른 기기 기록과 달라요' };
 function saveScr() {
-  box(0, 0, W, H, '#3878c8'); win(6, 6, 228, 104, { edge: kept ? '#38945c' : '#e04830' });
-  text(kept ? '저절로 저장되고 있어요' : '이 브라우저는 저장이 안 돼요!', 120, 16, kept ? '#2c7048' : '#c03018', 1);
-  img(A.hero(S.look, kept ? 'joy' : 'wait'), 16, 36); record(S, 76, 38);
-  win(6, 114, 228, 166); let y = para('폰을 바꾸거나 인터넷 기록을 지우면 저장도 사라져요. 이어하기 코드를 카톡에 보내 두면 언제든 이어서 할 수 있어요.', 16, 126, 208, INK, 15);
-  btn('copy', 16, 192, 208, 28, '이어하기 코드 받기', giveCode, { f: '#f8b830' }); btn('paste', 16, 224, 208, 28, '코드로 이어하기', askCode);
-  text(G.sv || '하루를 끝내야 그날 번 돈이 저장돼요', 120, 258, G.sv ? '#c03018' : '#6c5c60', 1); btn('home', 6, 288, 228, 27, '첫 화면', () => show('home'));
+  box(0, 0, W, H, '#3878c8'); const id = Cloud.id, good = id ? Cloud.state === 'ok' : kept; win(6, 6, 228, 112, { edge: good ? '#38945c' : '#f8b830' });
+  text(id ? `${id.n} · ${STATE[Cloud.state] || '확인하는 중'}` : kept ? '이 기기에만 저장되고 있어요' : '이 브라우저는 저장이 안 돼요!', 120, 16, good ? '#2c7048' : '#c03018', 1);
+  img(A.hero(S.look, 'joy'), 16, 40); record(S, 76, 42); win(6, 122, 228, 160);
+  if (id) {
+    para('다른 폰에서도 같은 별명과 번호를 넣으면 이어서 할 수 있어요.', 16, 134, 208, INK, 15); btn('pin', 16, 170, 208, 26, G.pin ? `내 번호 ${id.p}` : '내 번호 보기', () => { G.pin = !G.pin; });
+    btn('sync', 16, 200, 208, 26, clash ? '어느 기록으로 할지 고르기' : '지금 저장하기', () => { if (clash) show('load'); else sync(); }, { f: '#f8b830' });
+    btn('bye', 16, 230, 208, 26, G.bye ? '한 번 더 누르면 나가요' : '나가기', logout);
+  } else { para('별명과 숫자 4자리를 정하면 폰을 바꾸거나 인터넷 기록을 지워도 이어서 할 수 있어요.', 16, 134, 208, INK, 15); btn('login', 16, 194, 208, 34, '별명과 번호로 저장하기', login, { f: '#f8b830' }); }
+  text(G.sv || '하루를 끝내야 그날 번 돈이 저장돼요', 120, 262, G.sv ? '#c03018' : '#6c5c60', 1); btn('home', 6, 288, 228, 27, '첫 화면', () => show('home'));
 }
 function record(s, x, y) { for (const [k, v] of [['날짜', `${s.day}일째`], ['돈', won(s.money)], ['평판', s.rep.toFixed(1)], ['틀', `${[3, 4, 6, 8][s.up.mold || 0]}칸`]]) { text(k, x, y, '#6c5c60'); text(v, x + 34, y); y += 16; } }
-function giveCode() {
-  $('codeT').value = SaveCode.pack(S, fresh()); $('codeM').textContent = '카톡 "나와의 채팅"에 붙여 넣어 두세요. 더 하고 나면 새 코드를 받아야 해요.'; $('codeShare').hidden = !navigator.share; $('code').hidden = false; askT = performance.now();
+// 나가면 이 기기는 처음부터. 서버에 다 올린 것을 확인한 뒤에만 비운다.
+async function logout() {
+  if (!G.bye) { G.bye = true; return; } G.bye = false; await sync();
+  if (Cloud.state !== 'ok') { G.sv = clash ? '먼저 어느 기록으로 할지 골라 주세요' : '인터넷이 될 때 나갈 수 있어요'; sfx('no'); return; }
+  const snd = S.snd; Cloud.leave(); Object.assign(S, fresh(), { snd }); save(); G.pin = false; G.sv = '나갔어요. 기록은 서버에 있어요.';
 }
-const codeBtn = (id, fn) => { $(id).onclick = () => { if (performance.now() - askT > 400) fn(); }; };
-codeBtn('codeCopy', async () => { const t = $('codeT'); let ok = false; try { await navigator.clipboard.writeText(t.value); ok = true; } catch (e) { t.focus(); t.select(); try { ok = document.execCommand('copy'); } catch (_) {} } sfx(ok ? 'take' : 'no'); $('codeM').textContent = ok ? '복사했어요! 이제 카톡에 붙여 넣어 두세요.' : '복사가 안 됐어요. 위의 글자를 길게 눌러 모두 복사해 주세요.'; });
-codeBtn('codeShare', () => { navigator.share({ text: $('codeT').value }).catch(() => {}); });
-codeBtn('codeX', () => { $('code').hidden = true; });
-function askCode() {
-  ask('이어하기 코드를 붙여 넣어요', '', t => {
-    const v = SaveCode.unpack(t, fresh()); if (!v) { G.sv = t ? '코드가 달라요. 끝까지 복사했나요?' : ''; if (t) sfx('no'); return; }
-    G.in = fresh(); take(v, G.in); G.in.snd = S.snd; G.sv = ''; show('load');
-  }, 5000);
-}
+let isNew = false;
+const loginSay = (m, b = '들어가기') => { $('liM').textContent = m; $('liOk').textContent = b; $('liOk').disabled = false; };
+function login() { isNew = false; $('liN').value = S.name; $('liP').value = ''; loginSay('진짜 이름 말고 별명을 써요. 다른 데서 쓰는 비밀번호도 쓰지 않아요.'); $('login').hidden = false; askT = performance.now(); $('liN').focus(); }
+$('liN').oninput = $('liP').oninput = () => { if (isNew) { isNew = false; loginSay(''); } };
+$('liX').onclick = () => { if (performance.now() - askT > 400) $('login').hidden = true; };
+$('login').firstChild.onsubmit = async e => {
+  e.preventDefault(); if (performance.now() - askT < 400 || $('liOk').disabled) return; const n = Cloud.name($('liN').value), p = $('liP').value.trim(); $('liN').value = n;
+  if (n.length < 2) return loginSay('별명은 한글, 영어, 숫자로 2글자 넘게 써요.'); if (!/^\d{4}$/.test(p)) return loginSay('번호는 숫자 4자리예요.');
+  $('liOk').disabled = true; $('liM').textContent = '찾는 중이에요';
+  try {
+    const v = await Cloud.get(n, p); if ($('login').hidden) return loginSay('');
+    if (!v && !isNew) { isNew = true; return loginSay(`처음 보는 별명과 번호예요. 새로 만들까요? 전에 만들었으면 번호를 다시 봐요. 새로 만들면 별명 "${n}", 번호 ${p}를 꼭 기억해요.`, '새로 만들기'); }
+    if (!v) { const t = await Cloud.put(n, p, norm(S)); Cloud.link(n, p, t); G.sv = '이제 서버에도 저장돼요!'; sfx('win'); }
+    else if (same(v.rec, S)) { Cloud.link(n, p, v.t); G.sv = '들어왔어요!'; sfx('win'); }
+    else { clash = { n, p, ...v }; if (blank()) useServer(); else show('load'); }
+    $('login').hidden = true; loginSay('');
+  } catch (e) { loginSay(e.status ? '저장하는 곳이 아직 준비되지 않았어요.' : '연결이 안 돼요. 인터넷을 확인해요.'); }
+};
+function useServer() { const { n, p, rec, t } = clash, snd = S.snd; Object.assign(S, norm(rec), { snd }); clash = null; Cloud.link(n, p, t); save(); sfx('win'); G.sv = '저장해 둔 기록을 불러왔어요!'; show('save'); }
+async function useMine() { const q = clash; if (q.busy) return; q.busy = true; try { Cloud.link(q.n, q.p, await Cloud.put(q.n, q.p, norm(S))); clash = null; sfx('win'); G.sv = '이 기기 기록으로 저장했어요!'; show('save'); } catch (e) { q.busy = false; sfx('no'); say('연결이 안 돼요. 인터넷을 확인해요.'); } }
 function load() {
-  const n = G.in; box(0, 0, W, H, '#3878c8'); text('이 기록으로 이어서 할까요?', 120, 10, '#ffffff', 1, { line: INK });
-  [['지금 기록', S, '#c8c0c0'], ['불러올 기록', n, '#f8b830']].forEach(([t, s, edge], i) => { const x = 4 + i * 118; win(x, 32, 114, 186, { edge }); text(t, x + 57, 42, i ? '#c03018' : INK, 1); img(A.hero(s.look, i ? 'joy' : 'ok'), x + 33, 60); record(s, x + 10, 134); text(s.name || '이름 없음', x + 57, 200, INK, 1); });
-  text('불러오면 지금 기록은 사라져요!', 120, 228, '#ffe890', 1, { line: INK });
-  btn('yes', 6, 250, 228, 30, '불러오기', () => { Object.assign(S, n); G.in = null; save(); sfx('win'); G.sv = kept ? '불러왔어요!' : '불러왔지만 저장은 안 돼요'; show('save'); }, { f: '#f8b830' }); btn('no', 6, 286, 228, 28, '그만두기', () => { G.in = null; G.sv = '지금 기록 그대로예요'; show('save'); });
+  if (!clash) return show('save'); const n = norm(clash.rec); box(0, 0, W, H, '#3878c8'); text('어느 기록으로 할까요?', 120, 8, '#ffffff', 1, { line: INK });
+  [['이 기기', S, '#c8c0c0'], ['서버', n, '#f8b830']].forEach(([t, s, edge], i) => { const x = 4 + i * 118; win(x, 28, 114, 172, { edge }); text(t, x + 57, 37, i ? '#c03018' : INK, 1); img(A.hero(s.look, 'ok'), x + 33, 54); record(s, x + 10, 126); });
+  text(G.msgT > 0 ? G.msg : '고르지 않은 기록은 사라져요!', 120, 206, '#ffe890', 1, { line: INK });
+  btn('theirs', 6, 226, 228, 28, '서버 기록으로 하기', useServer, { f: '#f8b830' }); btn('mine', 6, 257, 228, 28, '이 기기 기록으로 하기', useMine); btn('later', 6, 288, 228, 27, '나중에 고르기', () => { if (Cloud.id) clash.later = true; else clash = null; G.sv = '기록은 그대로예요'; show('save'); });
 }
 
 /* ---------- 가게 (판) ---------- */
@@ -349,8 +372,8 @@ cv.addEventListener('pointermove', e => {
 });
 cv.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); focus = ''; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height; for (let i = Z.length - 1; i >= 0; i--) { const z = Z[i]; if (!z.off && x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) { if (G.scr !== 'play') sfx('key'); z.fn(); break; } } });
 addEventListener('pointerup', initAudio);
-addEventListener('keydown', e => { if (!$('ask').hidden || !$('code').hidden || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key; if (G.scr === 'code' && /^\d$/.test(k)) digit(k); else if (G.scr === 'code' && k === 'Backspace') digit('x'); else if (G.scr === 'play' && /^[1-4]$/.test(k)) hitKey('f' + (k - 1)); else if (k === 'ArrowRight' || k === 'ArrowDown') move(1); else if (k === 'ArrowLeft' || k === 'ArrowUp') move(-1); else if ((k === 'Enter' || k === ' ') && document.activeElement.tagName !== 'BUTTON') { initAudio(); ok(); } else if (k === 'Escape') menuKey(); else return; e.preventDefault(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.scr === 'play' && B && !B.over && !(D && D.mode === 'net')) G.pause = true; });
+addEventListener('keydown', e => { if (!$('ask').hidden || !$('login').hidden || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key; if (G.scr === 'code' && /^\d$/.test(k)) digit(k); else if (G.scr === 'code' && k === 'Backspace') digit('x'); else if (G.scr === 'play' && /^[1-4]$/.test(k)) hitKey('f' + (k - 1)); else if (k === 'ArrowRight' || k === 'ArrowDown') move(1); else if (k === 'ArrowLeft' || k === 'ArrowUp') move(-1); else if ((k === 'Enter' || k === ' ') && document.activeElement.tagName !== 'BUTTON') { initAudio(); ok(); } else if (k === 'Escape') menuKey(); else return; e.preventDefault(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && Cloud.id && Cloud.id.d && !clash) sync(); if (document.hidden && G.scr === 'play' && B && !B.over && !(D && D.mode === 'net')) G.pause = true; });
 document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 
 /* ---------- 크기: 도트가 고르게 보이도록 화면 점의 정수 배로 ---------- */
@@ -381,7 +404,7 @@ function update(now) {
 let last = 0, drawn = 0;
 function frame(ts) {
   try {
-    const now = performance.now(), dt = Math.min(.1, (ts - last) / 1000 || 0); last = ts; G.t += dt; if (G.msgT > 0) G.msgT -= dt;
+    const now = performance.now(), dt = Math.min(.1, (ts - last) / 1000 || 0); cloudTick(dt); last = ts; G.t += dt; if (G.msgT > 0) G.msgT -= dt;
     update(now); if (ts - drawn > 15) { drawn = ts; Z = []; c.imageSmoothingEnabled = false; VIEW[G.scr](); rkey(); out.imageSmoothingEnabled = false; out.drawImage(buf, 0, 0, cv.width, cv.height); } music();
   } catch (e) { console.error(e); }
   requestAnimationFrame(frame);
@@ -390,6 +413,6 @@ const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify(S)));
 const boot = d => { if (d && d.day) take(d, S); resize(); keys(); requestAnimationFrame(frame); };
 if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
-Net.connect(); if (document.fonts) document.fonts.load('12px Galmuri11', '붕어빵');
+if (Cloud.id) pushT = .1; Net.connect(); if (document.fonts) document.fonts.load('12px Galmuri11', '붕어빵');
 if (/[?&]mock/.test(location.search)) window.__t = { S, G, E, get B() { return B; }, get D() { return D; }, get Z() { return Z; }, show };
 }
