@@ -5,13 +5,14 @@ const $ = id => document.getElementById(id), E = Engine, A = Art, INK = A.INK, W
 // buf = 240x320 도트 화면. 보이는 캔버스(cv)에는 정수 배로 키워 옮겨서 어느 폰에서도 도트가 고르다.
 const cv = $('game'), out = cv.getContext('2d'), buf = document.createElement('canvas'); buf.width = W; buf.height = H; const c = buf.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
-const VER = 'v0.4.0';
+const won = n => (Math.round(n) + 0).toLocaleString('ko-KR') + '원';
+const VER = 'v0.5.0';
 const WHY = { smoke: '연기', cat: '고양이', wind: '찬 바람' };
 
 /* ---------- 저장 (이 기기) ---------- */
-const S = { day: 1, money: 0, rep: 3, up: {}, look: A.LOOK0, truck: A.TRUCK0, sign: '붕어빵', name: '', own: [], snd: 2, fed: 0, help: 0, v: 2 };
-function take(v) {
+const fresh = () => ({ day: 1, money: 0, rep: 3, up: {}, look: A.LOOK0, truck: A.TRUCK0, sign: '붕어빵', name: '', own: [], snd: 2, fed: 0, help: 0, v: 2 });
+const S = fresh();
+function take(v, S) {
   if (!v || typeof v !== 'object') return;
   for (const k of ['day', 'money', 'rep']) if (Number.isFinite(v[k]) && v[k] >= 0) S[k] = v[k];
   S.day = Math.max(1, S.day | 0); S.rep = Math.min(5, Math.max(1, S.rep));
@@ -21,8 +22,10 @@ function take(v) {
   if (typeof v.sign === 'string' && v.sign) S.sign = v.sign.slice(0, 6); if (typeof v.name === 'string') S.name = v.name.slice(0, 6);
   if (Array.isArray(v.own)) S.own = v.own.filter(x => typeof x === 'string'); if ([0, 1, 2].includes(v.snd)) S.snd = v.snd; if (v.fed) S.fed = 1; if (E.HELPERS[v.help]) S.help = v.help;
 }
-const save = () => { try { localStorage.setItem('bung-save', JSON.stringify(S)); } catch (e) {} };
-try { take(JSON.parse(localStorage.getItem('bung-save'))); } catch (e) {}
+let kept = false; // 이 기기에 저장이 되고 있는지
+const save = () => { try { localStorage.setItem('bung-save', JSON.stringify(S)); kept = true; } catch (e) { kept = false; } };
+try { take(JSON.parse(localStorage.getItem('bung-save')), S); } catch (e) {}
+save();
 const art = () => A.artScore(S.look, S.truck), fame = () => Math.min(5, S.rep + E.artBonus(art()));
 
 /* ---------- 소리: 네모파 한 음씩 ---------- */
@@ -76,7 +79,7 @@ function home() {
   btn('day', 12, 192, 216, 30, `장사하기 ${S.day}일째`, () => begin('day'), { f: '#e04830', c: '#ffffff' });
   btn('duel', 12, 226, 106, 26, '대결하기', () => { G.lb = ''; show('lobby'); }, { f: '#f8b830' }); btn('how', 122, 226, 106, 26, '하는 법', () => { G.page = 0; show('how'); });
   btn('look', 12, 256, 106, 26, '캐릭터 꾸미기', () => { G.tab = 'look'; dressIn(); }); btn('truck', 122, 256, 106, 26, '트럭 꾸미기', () => { G.tab = 'truck'; dressIn(); });
-  text(VER, 120, 307, '#5c7488', 1); btn('shop', 12, 286, 106, 20, '가게 키우기', () => show('shop')); btn('snd', 122, 286, 106, 20, ['소리 끔', '효과음만', '소리와 음악'][S.snd], () => { S.snd = (S.snd + 1) % 3; save(); }); text(`예술 ${art()}`, 96, 2, '#ffffff');
+  text(VER, 120, 307, '#5c7488', 1); btn('shop', 12, 286, 70, 20, '가게 키우기', () => show('shop')); btn('save', 85, 286, 70, 20, '저장', () => { G.sv = ''; show('save'); }); btn('snd', 158, 286, 70, 20, ['소리 끔', '효과음만', '소리와 음악'][S.snd], () => { S.snd = (S.snd + 1) % 3; save(); }); text(`예술 ${art()}`, 96, 2, '#ffffff');
 }
 
 /* ---------- 하는 법 ---------- */
@@ -110,8 +113,40 @@ function dress() {
   bar(G.msgT > 0 ? G.msg : no ? `${no.items[trying[no.k]][0]}: ${won(no.items[trying[no.k]][1])}, 예술 +${A.artOf(no.items[trying[no.k]][1])}` : '좌우로 골라요. 비싼 것일수록 예술점수가 높아요.', L ? 288 : 282, L ? 32 : 38);
 }
 function bar(s, y, h) { box(0, y, W, h, INK); box(1, y + 1, W - 2, h - 2, '#283060'); if (wide(s) > 228) para(s, 6, y + (h - 28) / 2, 228, '#ffffff', 14); else text(s, 120, y + (h - 12) / 2 - 1, '#ffffff', 1); }
-function ask(l, v, fn) { $('askL').textContent = l; const i = $('askI'); i.maxLength = 6; i.value = v; $('ask').hidden = false; i.focus(); $('ask').firstChild.onsubmit = e => { e.preventDefault(); $('ask').hidden = true; i.blur(); fn(i.value.trim().slice(0, 6)); }; }
-$('ask').onclick = e => { if (e.target === $('ask')) $('ask').hidden = true; };
+let askT = 0; // 창을 연 손가락이 떨어지면서 창을 바로 닫거나 누르지 않게
+function ask(l, v, fn, max = 6) { $('askL').textContent = l; const i = $('askI'); i.maxLength = max; i.value = v; $('ask').hidden = false; askT = performance.now(); i.focus(); $('ask').firstChild.onsubmit = e => { e.preventDefault(); $('ask').hidden = true; i.blur(); fn(i.value.trim().slice(0, max)); }; }
+$('ask').onclick = e => { if (performance.now() - askT > 400 && e.target === $('ask')) $('ask').hidden = true; };
+
+/* ---------- 저장과 이어하기 ---------- */
+// 저장은 늘 저절로 된다. 이어하기 코드는 기록을 글자로 바꾼 것이라, 다른 기기나 지워진 브라우저에서 붙여 넣으면 이어진다.
+function saveScr() {
+  box(0, 0, W, H, '#3878c8'); win(6, 6, 228, 104, { edge: kept ? '#38945c' : '#e04830' });
+  text(kept ? '저절로 저장되고 있어요' : '이 브라우저는 저장이 안 돼요!', 120, 16, kept ? '#2c7048' : '#c03018', 1);
+  img(A.hero(S.look, kept ? 'joy' : 'wait'), 16, 36); record(S, 76, 38);
+  win(6, 114, 228, 166); let y = para('폰을 바꾸거나 인터넷 기록을 지우면 저장도 사라져요. 이어하기 코드를 카톡에 보내 두면 언제든 이어서 할 수 있어요.', 16, 126, 208, INK, 15);
+  btn('copy', 16, 192, 208, 28, '이어하기 코드 받기', giveCode, { f: '#f8b830' }); btn('paste', 16, 224, 208, 28, '코드로 이어하기', askCode);
+  text(G.sv || '하루를 끝내야 그날 번 돈이 저장돼요', 120, 258, G.sv ? '#c03018' : '#6c5c60', 1); btn('home', 6, 288, 228, 27, '첫 화면', () => show('home'));
+}
+function record(s, x, y) { for (const [k, v] of [['날짜', `${s.day}일째`], ['돈', won(s.money)], ['평판', s.rep.toFixed(1)], ['틀', `${[3, 4, 6, 8][s.up.mold || 0]}칸`]]) { text(k, x, y, '#6c5c60'); text(v, x + 34, y); y += 16; } }
+function giveCode() {
+  $('codeT').value = SaveCode.pack(S, fresh()); $('codeM').textContent = '카톡 "나와의 채팅"에 붙여 넣어 두세요. 더 하고 나면 새 코드를 받아야 해요.'; $('codeShare').hidden = !navigator.share; $('code').hidden = false; askT = performance.now();
+}
+const codeBtn = (id, fn) => { $(id).onclick = () => { if (performance.now() - askT > 400) fn(); }; };
+codeBtn('codeCopy', async () => { const t = $('codeT'); let ok = false; try { await navigator.clipboard.writeText(t.value); ok = true; } catch (e) { t.focus(); t.select(); try { ok = document.execCommand('copy'); } catch (_) {} } sfx(ok ? 'take' : 'no'); $('codeM').textContent = ok ? '복사했어요! 이제 카톡에 붙여 넣어 두세요.' : '복사가 안 됐어요. 위의 글자를 길게 눌러 모두 복사해 주세요.'; });
+codeBtn('codeShare', () => { navigator.share({ text: $('codeT').value }).catch(() => {}); });
+codeBtn('codeX', () => { $('code').hidden = true; });
+function askCode() {
+  ask('이어하기 코드를 붙여 넣어요', '', t => {
+    const v = SaveCode.unpack(t, fresh()); if (!v) { G.sv = t ? '코드가 달라요. 끝까지 복사했나요?' : ''; if (t) sfx('no'); return; }
+    G.in = fresh(); take(v, G.in); G.in.snd = S.snd; G.sv = ''; show('load');
+  }, 5000);
+}
+function load() {
+  const n = G.in; box(0, 0, W, H, '#3878c8'); text('이 기록으로 이어서 할까요?', 120, 10, '#ffffff', 1, { line: INK });
+  [['지금 기록', S, '#c8c0c0'], ['불러올 기록', n, '#f8b830']].forEach(([t, s, edge], i) => { const x = 4 + i * 118; win(x, 32, 114, 186, { edge }); text(t, x + 57, 42, i ? '#c03018' : INK, 1); img(A.hero(s.look, i ? 'joy' : 'ok'), x + 33, 60); record(s, x + 10, 134); text(s.name || '이름 없음', x + 57, 200, INK, 1); });
+  text('불러오면 지금 기록은 사라져요!', 120, 228, '#ffe890', 1, { line: INK });
+  btn('yes', 6, 250, 228, 30, '불러오기', () => { Object.assign(S, n); G.in = null; save(); sfx('win'); G.sv = kept ? '불러왔어요!' : '불러왔지만 저장은 안 돼요'; show('save'); }, { f: '#f8b830' }); btn('no', 6, 286, 228, 28, '그만두기', () => { G.in = null; G.sv = '지금 기록 그대로예요'; show('save'); });
+}
 
 /* ---------- 가게 (판) ---------- */
 function begin(mode, x = {}) {
@@ -222,7 +257,7 @@ function result() {
   for (const [k, v] of [['판 돈', b.money], ['재료비, 봉투', -b.stuff], ['가스비', -b.o.gas], ['차량 운영비', -b.o.car], ...(b.o.wage ? [['알바 일당', -b.o.wage]] : [])]) { text(k, 74, y); text(won(v), 222, y, v < 0 ? '#3060a8' : INK, 2); y += 16; }
   box(74, y, 148, 1, INK); y += 3; text('남은 돈', 74, y, '#c03018'); text(won(b.net), 222, y, '#c03018', 2); y += 15; text(`목표 ${won(G.goal)}`, 222, y, '#6c5c60', 2); y += 19;
   box(16, y, 208, 1, '#c8b890'); y += 4; for (const [k, v] of [['맛있게 먹은 손님', b.served + '명'], ['그냥 간 손님', b.lost + '명'], ['태운 붕어빵', b.burnt + '개']]) { text(k, 18, y); text(v, 222, y, INK, 2); y += 16; }
-  box(16, y, 208, 1, '#c8b890'); y += 4; text('암행 평가', 18, y); if (r) stars(r.stars, 178, y + 2); else text('못 만났어요', 222, y, INK, 2); y += 16; text('평판', 18, y); stars(b.fame, 150, y + 2); text(b.fame.toFixed(1), 222, y, INK, 2); y += 18; text(`내일은 ${crowdWord(b.fame)}`, 120, y, '#2c7048', 1);
+  box(16, y, 208, 1, '#c8b890'); y += 4; text('암행 평가', 18, y); if (r) stars(r.stars, 178, y + 2); else text('못 만났어요', 222, y, INK, 2); y += 16; text('평판', 18, y); stars(b.fame, 150, y + 2); text(b.fame.toFixed(1), 222, y, INK, 2); y += 18; text(`${kept ? '저장했어요. ' : ''}내일은 ${crowdWord(b.fame)}`, 120, y, '#2c7048', 1);
   btn('home', 6, 288, 74, 27, '첫 화면', () => { B = null; show('home'); }); btn('shop', 84, 288, 74, 27, '가게 키우기', () => show('shop'), { f: '#f8b830' }); btn('next', 162, 288, 72, 27, G.res.ok ? '다음 날' : '다시', () => begin('day'), { f: '#e04830', c: '#ffffff' });
 }
 function shop() {
@@ -314,7 +349,7 @@ cv.addEventListener('pointermove', e => {
 });
 cv.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); focus = ''; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height; for (let i = Z.length - 1; i >= 0; i--) { const z = Z[i]; if (!z.off && x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) { if (G.scr !== 'play') sfx('key'); z.fn(); break; } } });
 addEventListener('pointerup', initAudio);
-addEventListener('keydown', e => { if (!$('ask').hidden || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key; if (G.scr === 'code' && /^\d$/.test(k)) digit(k); else if (G.scr === 'code' && k === 'Backspace') digit('x'); else if (G.scr === 'play' && /^[1-4]$/.test(k)) hitKey('f' + (k - 1)); else if (k === 'ArrowRight' || k === 'ArrowDown') move(1); else if (k === 'ArrowLeft' || k === 'ArrowUp') move(-1); else if ((k === 'Enter' || k === ' ') && document.activeElement.tagName !== 'BUTTON') { initAudio(); ok(); } else if (k === 'Escape') menuKey(); else return; e.preventDefault(); });
+addEventListener('keydown', e => { if (!$('ask').hidden || !$('code').hidden || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key; if (G.scr === 'code' && /^\d$/.test(k)) digit(k); else if (G.scr === 'code' && k === 'Backspace') digit('x'); else if (G.scr === 'play' && /^[1-4]$/.test(k)) hitKey('f' + (k - 1)); else if (k === 'ArrowRight' || k === 'ArrowDown') move(1); else if (k === 'ArrowLeft' || k === 'ArrowUp') move(-1); else if ((k === 'Enter' || k === ' ') && document.activeElement.tagName !== 'BUTTON') { initAudio(); ok(); } else if (k === 'Escape') menuKey(); else return; e.preventDefault(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.scr === 'play' && B && !B.over && !(D && D.mode === 'net')) G.pause = true; });
 document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 
@@ -329,7 +364,7 @@ function resize() {
 addEventListener('resize', resize);
 
 /* ---------- 시간 ---------- */
-const VIEW = { home, how, dress, play, result, shop, rank, lobby, code };
+const VIEW = { home, how, dress, play, result, shop, rank, lobby, code, save: saveScr, load };
 let lt = 0;
 function update(now) {
   if (G.scr === 'play' && B) {
@@ -353,7 +388,7 @@ function frame(ts) {
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify(S)));
-const boot = d => { if (d && d.day) take(d); resize(); keys(); requestAnimationFrame(frame); };
+const boot = d => { if (d && d.day) take(d, S); resize(); keys(); requestAnimationFrame(frame); };
 if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
 Net.connect(); if (document.fonts) document.fonts.load('12px Galmuri11', '붕어빵');
 if (/[?&]mock/.test(location.search)) window.__t = { S, G, E, get B() { return B; }, get D() { return D; }, get Z() { return Z; }, show };
